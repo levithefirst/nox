@@ -3,9 +3,9 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 type Variant = "primary" | "secondary" | "quiet" | "danger";
 
 const base =
-  "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
+  "nx-press inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-60";
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink hover:opacity-90",
+  primary: "bg-accent text-accent-ink",
   secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-2",
   quiet: "text-ink underline underline-offset-4 hover:bg-surface-2",
   danger: "border border-refuse bg-surface text-refuse hover:bg-refuse-soft",
@@ -74,15 +74,38 @@ export function StatusPill({ allowed, size = "md" }: { allowed: boolean; size?: 
   );
 }
 
-export function Section({ id, title, kicker, children, intro }: { id: string; title: string; kicker?: string; intro?: ReactNode; children: ReactNode }) {
+export function Section({
+  id,
+  title,
+  kicker,
+  children,
+  intro,
+  index,
+}: {
+  id: string;
+  title: string;
+  kicker?: string;
+  intro?: ReactNode;
+  children: ReactNode;
+  index?: string;
+}) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className="min-w-0 scroll-mt-20 rounded-2xl border border-line bg-surface p-4 sm:p-6">
-      {kicker && <p className="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{kicker}</p>}
-      <h2 id={`${id}-title`} className="text-xl font-bold tracking-tight sm:text-2xl">
-        {title}
-      </h2>
-      {intro && <div className="mt-2 max-w-3xl text-[15px] leading-relaxed text-muted">{intro}</div>}
-      <div className="mt-4">{children}</div>
+    <section id={id} aria-labelledby={id + "-title"} className="min-w-0 scroll-mt-24 rounded-[24px] border border-line bg-surface p-4 sm:p-8">
+      <div className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
+        <div className="min-w-0">
+          {(kicker || index) && (
+            <p className="mb-2 flex items-center gap-2 font-mono text-xs tracking-wider text-muted uppercase">
+              {index && <span className="rounded-md border border-line-strong px-1.5 py-0.5 text-ink">{index}</span>}
+              {kicker && <span>{kicker}</span>}
+            </p>
+          )}
+          <h2 id={id + "-title"} className="font-display text-[28px] leading-[1.08] text-ink sm:text-[40px]">
+            {title}
+          </h2>
+        </div>
+        {intro && <div className="max-w-xl text-[15px] leading-relaxed text-muted">{intro}</div>}
+      </div>
+      <div className="mt-6">{children}</div>
     </section>
   );
 }

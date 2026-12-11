@@ -11,6 +11,7 @@ import { Race } from "./components/Race";
 import { Refusals } from "./components/Refusals";
 import { ShiftPanel } from "./components/ShiftPanel";
 import { SqlPanel } from "./components/SqlPanel";
+import { NoxLogo } from "./components/NoxLogo";
 import { Button, NoticeLine, Section, type Notice } from "./components/ui";
 import { clock, day } from "./format";
 import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome } from "./types";
@@ -175,9 +176,9 @@ export default function App() {
         Skip to content
       </a>
       <Header deploy={deploy} />
-      <main id="main" className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 pt-5 pb-8 sm:pt-8 [&>*]:min-w-0">
+      <main id="main" className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-4 pt-3 pb-10 sm:px-6 sm:gap-8 [&>*]:min-w-0">
         {loadError && !board && (
-          <div role="alert" className="rounded-2xl border-2 border-refuse bg-refuse-soft p-4">
+          <div role="alert" className="mt-6 rounded-[20px] border-2 border-refuse bg-refuse-soft p-4">
             <p className="font-bold">The schedule did not load.</p>
             <p className="mt-1">{loadError}</p>
             <Button className="mt-3" onClick={() => load(true)}>
@@ -187,12 +188,11 @@ export default function App() {
         )}
         {!board && !loadError && (
           // Same rough size as the loaded first screen, so nothing below jumps when /api/board answers.
-          <div className="grid min-h-[1600px] content-start gap-5" aria-busy="true" aria-label="Loading the schedule">
-            <div className="h-5 w-2/3 rounded bg-surface-2" />
-            <div className="h-20 rounded-2xl bg-surface-2 sm:h-12" />
-            <div className="h-48 rounded-2xl bg-surface-2" />
-            <div className="h-64 rounded-2xl bg-surface-2" />
-            <div className="h-40 rounded-2xl bg-surface-2" />
+          <div className="grid min-h-[2200px] content-start gap-5 pt-4 sm:pt-10" aria-busy="true" aria-label="Loading the schedule">
+            <div className="h-9 w-3/4 max-w-xl rounded-full bg-surface-2" />
+            <div className="h-[260px] rounded-[24px] bg-surface-2 sm:h-[200px]" />
+            <div className="h-24 max-w-2xl rounded-2xl bg-surface-2" />
+            <div className="h-[1100px] rounded-[28px] bg-surface-2 lg:h-[760px]" />
           </div>
         )}
 
@@ -231,6 +231,7 @@ export default function App() {
 
             {hero && (
               <Section
+                index="01"
                 id="finder"
                 kicker={`You're ${hero.giver.name}`}
                 title="Find me a legal swap tonight"
@@ -258,6 +259,7 @@ export default function App() {
             <SqlPanel sql={sql} functionSource={board.function_source} />
 
             <Section
+              index="02"
               id="heatmap"
               kicker="One SQL query, on page load"
               title="Rest across the whole schedule"
@@ -291,11 +293,12 @@ export default function App() {
               </div>
             </Section>
 
-            <Section id="race" kicker="Two swaps, the same second" title="Simulate Race Condition">
+            <Section index="03" id="race" kicker="Two swaps, the same second" title="Simulate Race Condition">
               <Race onSql={setSql} onDone={() => load()} />
             </Section>
 
             <Section
+              index="04"
               id="import"
               kicker="Netlify AI Gateway"
               title="Photo of a paper schedule in, rows out"
@@ -305,6 +308,7 @@ export default function App() {
             </Section>
 
             <Section
+              index="05"
               id="refusals"
               kicker="Every refusal, with its SQL"
               title="Refusals"
@@ -339,7 +343,12 @@ export default function App() {
       </main>
       <footer className="border-t border-line">
         {/* Bottom clearance so the free-plan "Powered by Netlify" badge (bottom right, about 190 x 44 px) never covers text. */}
-        <div className="mx-auto grid max-w-6xl gap-2 px-4 pt-6 pb-24 text-sm text-muted">
+        <div className="mx-auto grid max-w-[1200px] gap-3 px-4 pt-10 pb-24 text-sm text-muted sm:px-6">
+          <p className="font-display flex items-center gap-3 text-[clamp(56px,12vw,160px)] leading-[0.9] text-ink" aria-hidden="true">
+            <NoxLogo className="h-[0.8em] w-[0.8em] shrink-0 text-accent" />
+            Nox
+          </p>
+          <p className="font-display text-2xl text-ink sm:text-3xl">Close at 23:00, open at 07:00? Not on this schedule.</p>
           <p>
             Built by levithefirst for Netlify Unwrapped, Week 2: Work tools. Netlify Database runs the rest check and every swap. Netlify AI Gateway reads schedule photos.
           </p>
