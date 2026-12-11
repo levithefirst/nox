@@ -14,7 +14,7 @@ import { SqlPanel } from "./components/SqlPanel";
 import { NoxLogo } from "./components/NoxLogo";
 import { Button, NoticeLine, Section, type Notice } from "./components/ui";
 import { clock, day } from "./format";
-import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome } from "./types";
+import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome, TopLegal } from "./types";
 
 function sqlFromCheck(title: string, c: CheckResult): SqlShown {
   return {
@@ -31,6 +31,8 @@ export default function App() {
   const [rule, setRule] = useState(11);
   const [heroCheck, setHeroCheck] = useState<CheckResult | null>(null);
   const [heroPlain, setHeroPlain] = useState<PlainCheck | null>(null);
+  const [topLegal, setTopLegal] = useState<TopLegal | null>(null);
+  const [tryingTop, setTryingTop] = useState(false);
   const [checking, setChecking] = useState(false);
   const [sql, setSql] = useState<SqlShown | null>(null);
   const [selected, setSelected] = useState<{ workerId: number; dayIso: string } | null>(null);
@@ -48,10 +50,17 @@ export default function App() {
     const seq = ++checkSeq.current;
     setChecking(true);
     try {
-      const res = await postJson<{ check: CheckResult; plain: PlainCheck }>("/api/check", { shiftId: b.hero.shift_id, takerId: b.hero.taker.id, rule: value });
+      // One read-only request: the rest check, the plain check and the next best legal swap at this rule.
+      const res = await postJson<{ check: CheckResult; plain: PlainCheck; topLegal: TopLegal | null }>("/api/check", {
+        shiftId: b.hero.shift_id,
+        takerId: b.hero.taker.id,
+        rule: value,
+        topLegal: true,
+      });
       if (seq !== checkSeq.current) return; // a newer value is on its way
       setHeroCheck(res.check);
       setHeroPlain(res.plain);
+      setTopLegal(res.topLegal ?? null);
       setSql(sqlFromCheck(`rest check at ${value} hours`, res.check));
     } catch (e) {
       if (seq === checkSeq.current) setHeroNotice({ tone: "error", text: (e as ApiError).message });
@@ -72,11 +81,13 @@ export default function App() {
           setRule(b.rule.hours);
           ruleRef.current = b.rule.hours;
           setHeroCheck(b.hero?.check ?? null);
+          setTopLegal(b.hero?.topLegal ?? null);
           if (b.hero) setSql(sqlFromCheck("the refusal on screen", b.hero.check));
         } else if (b.hero && ruleRef.current !== b.hero.check.rule) {
           await recheckHero(b, ruleRef.current);
         } else {
           setHeroCheck(b.hero?.check ?? null);
+          setTopLegal(b.hero?.topLegal ?? null);
         }
       } catch (e) {
         setLoadError((e as ApiError).message);
@@ -121,6 +132,44 @@ export default function App() {
     }
   };
 
+  /** The rule presets on the dial: same read-only re-check as the slider. Nothing is saved. */
+  const onPreset = (v: number) => {
+    onRuleInput(v);
+    onRuleCommit(v);
+  };
+
+  /** "No, but this one works". On the live site this is a read-only check; on a sandbox branch it is a real swap. */
+  const tryTopLegal = async () => {
+    if (!board?.hero || !topLegal) return;
+    setTryingTop(true);
+    setHeroNotice(null);
+    try {
+      if (board.deploy.isProduction) {
+        const res = await postJson<{ check: CheckResult }>("/api/check", { shiftId: topLegal.shiftId, takerId: topLegal.workerId, rule: ruleRef.current });
+        setSql(sqlFromCheck("legal swap with " + topLegal.workerName, res.check));
+        setHeroNotice({
+          tone: res.check.allowed ? "success" : "info",
+          text: "Checked in SQL, nothing saved on the live site. " + res.check.message + " To make it for real, use Try to break it.",
+        });
+      } else {
+        const res = await postJson<{ outcome: SwapOutcome }>("/api/swap", { shiftId: topLegal.shiftId, takerId: topLegal.workerId });
+        const o = res.outcome;
+        if (o.check) setSql(sqlFromCheck("swap with " + topLegal.workerName + " " + o.status, o.check));
+        setHeroNotice(
+          o.status === "approved"
+            ? { tone: "success", text: "Swapped for real in one transaction: " + topLegal.workerName + " now works that shift. " + (o.check?.message ?? "") + " Reset sandbox puts it back." }
+            : { tone: "info", text: "Refused for real, in one transaction. " + (o.check?.message ?? "") },
+        );
+        setHighlight(topLegal.shiftId);
+        await load();
+      }
+    } catch (e) {
+      setHeroNotice({ tone: "error", text: (e as ApiError).message });
+    } finally {
+      setTryingTop(false);
+    }
+  };
+
   const saveRule = async () => {
     setSavingRule(true);
     try {
@@ -147,6 +196,7 @@ export default function App() {
       setRule(b.rule.hours);
       ruleRef.current = b.rule.hours;
       setHeroCheck(b.hero?.check ?? null);
+      setTopLegal(b.hero?.topLegal ?? null);
     } catch (e) {
       setSandboxNotice({ tone: "error", text: (e as ApiError).message });
     } finally {
@@ -223,6 +273,10 @@ export default function App() {
               }}
               onSaveRule={saveRule}
               savingRule={savingRule}
+              topLegal={topLegal}
+              onTryTopLegal={tryTopLegal}
+              tryingTop={tryingTop}
+              onPreset={onPreset}
             />
 
             <NetlifyAtWork board={board} />
