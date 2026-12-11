@@ -1,3 +1,4 @@
+import { topLegalSwap } from "../lib/board.js";
 import { movesFor, parseRule, runCheck, savedRule } from "../lib/check.js";
 import { getPool } from "../lib/db.js";
 import { runPlainCheck } from "../lib/plain.js";
@@ -18,6 +19,12 @@ export default handle(async (req) => {
   if (!rows[0]) return problem(404, "That shift no longer exists. Reload the schedule.");
   const moves = movesFor(shiftId, rows[0].worker_id, takerId, shiftBId);
   // Nox's rest check, and what a plain swap app would check (overlap only), side by side.
-  const [check, plain] = await Promise.all([runCheck(pool, moves, rule), runPlainCheck(pool, moves)]);
-  return json({ check, plain });
+  // With topLegal: true it also folds in the best legal swap for this shift (same SQL as the finder), so the
+  // rule presets on the dial stay one request each.
+  const [check, plain, topLegal] = await Promise.all([
+    runCheck(pool, moves, rule),
+    runPlainCheck(pool, moves),
+    body.topLegal === true ? topLegalSwap(pool, shiftId, rule) : Promise.resolve(undefined),
+  ]);
+  return json(topLegal === undefined ? { check, plain } : { check, plain, topLegal });
 });
