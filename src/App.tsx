@@ -1,0 +1,335 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, getJson, postJson } from "./api";
+import { Finder } from "./components/Finder";
+import { Header } from "./components/Header";
+import { Heatmap, type Cell } from "./components/Heatmap";
+import { Hero } from "./components/Hero";
+import { Import } from "./components/Import";
+import { Claims, ProofLine } from "./components/ProofLine";
+import { Race } from "./components/Race";
+import { Refusals } from "./components/Refusals";
+import { ShiftPanel } from "./components/ShiftPanel";
+import { SqlPanel } from "./components/SqlPanel";
+import { Button, NoticeLine, Section, type Notice } from "./components/ui";
+import { clock, day } from "./format";
+import type { Board, CheckResult, SqlShown, SwapOutcome } from "./types";
+
+function sqlFromCheck(title: string, c: CheckResult): SqlShown {
+  return {
+    title,
+    text: c.sql.text,
+    params: c.sql.params,
+    highlight: c.worst ? { times: [c.worst.prev_shift_end, c.worst.next_shift_start].map((t) => `${day(t)} ${clock(t)}`), rest: c.worst.rest_hours } : undefined,
+  };
+}
+
+export default function App() {
+  const [board, setBoard] = useState<Board | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [rule, setRule] = useState(11);
+  const [heroCheck, setHeroCheck] = useState<CheckResult | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [sql, setSql] = useState<SqlShown | null>(null);
+  const [selected, setSelected] = useState<{ workerId: number; dayIso: string } | null>(null);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const [heroNotice, setHeroNotice] = useState<Notice>(null);
+  const [trying, setTrying] = useState(false);
+  const [savingRule, setSavingRule] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [sandboxNotice, setSandboxNotice] = useState<Notice>(null);
+  const checkSeq = useRef(0);
+  const ruleRef = useRef(11);
+
+  const recheckHero = useCallback(async (b: Board, value: number) => {
+    if (!b.hero) return;
+    const seq = ++checkSeq.current;
+    setChecking(true);
+    try {
+      const res = await postJson<{ check: CheckResult }>("/api/check", { shiftId: b.hero.shift_id, takerId: b.hero.taker.id, rule: value });
+      if (seq !== checkSeq.current) return; // a newer value is on its way
+      setHeroCheck(res.check);
+      setSql(sqlFromCheck(`rest check at ${value} hours`, res.check));
+    } catch (e) {
+      if (seq === checkSeq.current) setHeroNotice({ tone: "error", text: (e as ApiError).message });
+    } finally {
+      if (seq === checkSeq.current) setChecking(false);
+    }
+  }, []);
+
+  /** Load the board. Runs on page load, and again only after you change something. */
+  const load = useCallback(
+    async (first = false) => {
+      try {
+        const b = await getJson<Board>("/api/board");
+        setBoard(b);
+        setLoadError(null);
+        if (first) {
+          setRule(b.rule.hours);
+          ruleRef.current = b.rule.hours;
+          setHeroCheck(b.hero?.check ?? null);
+          if (b.hero) setSql(sqlFromCheck("the refusal on screen", b.hero.check));
+        } else if (b.hero && ruleRef.current !== b.hero.check.rule) {
+          await recheckHero(b, ruleRef.current);
+        } else {
+          setHeroCheck(b.hero?.check ?? null);
+        }
+      } catch (e) {
+        setLoadError((e as ApiError).message);
+      }
+    },
+    [recheckHero],
+  );
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return; // StrictMode runs effects twice in dev; load once
+    started.current = true;
+    load(true);
+  }, [load]);
+
+  const onRuleInput = (v: number) => {
+    setRule(v);
+    ruleRef.current = v;
+  };
+  const onRuleCommit = (v: number) => {
+    if (board) recheckHero(board, v);
+  };
+
+  const trySwap = async () => {
+    if (!board?.hero) return;
+    setTrying(true);
+    setHeroNotice(null);
+    try {
+      const res = await postJson<{ outcome: SwapOutcome }>("/api/swap", { shiftId: board.hero.shift_id, takerId: board.hero.taker.id });
+      const o = res.outcome;
+      if (o.check) setSql(sqlFromCheck(`swap ${o.status}`, o.check));
+      setHeroNotice(
+        o.status === "refused"
+          ? { tone: "info", text: `Refused for real, in one transaction, and counted as a live refusal. ${o.check?.message ?? ""}` }
+          : { tone: "success", text: `The saved rule allowed it, so ${o.taker?.name} now works that shift.` },
+      );
+      await load();
+    } catch (e) {
+      setHeroNotice({ tone: "error", text: (e as ApiError).message });
+    } finally {
+      setTrying(false);
+    }
+  };
+
+  const saveRule = async () => {
+    setSavingRule(true);
+    try {
+      await postJson("/api/rule", { hours: rule });
+      await load();
+    } catch (e) {
+      setHeroNotice({ tone: "error", text: (e as ApiError).message });
+    } finally {
+      setSavingRule(false);
+    }
+  };
+
+  const reset = async () => {
+    setResetting(true);
+    setSandboxNotice(null);
+    try {
+      await postJson("/api/reset");
+      setSelected(null);
+      setHighlight(null);
+      setSandboxNotice({ tone: "success", text: "The seeded schedule, swaps and refusals are back, in this database branch only." });
+      const b = await getJson<Board>("/api/board");
+      setBoard(b);
+      setRule(b.rule.hours);
+      ruleRef.current = b.rule.hours;
+      setHeroCheck(b.hero?.check ?? null);
+    } catch (e) {
+      setSandboxNotice({ tone: "error", text: (e as ApiError).message });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const onChanged = (shiftId?: number) => {
+    setHighlight(shiftId ?? null);
+    load();
+  };
+
+  const selectedCell: Cell | null = (() => {
+    if (!board || !selected) return null;
+    const worker = board.workers.find((w) => w.id === selected.workerId);
+    if (!worker) return null;
+    const shifts = board.heatmap.shifts.filter((s) => s.worker_id === worker.id && day(s.starts_at) === day(selected.dayIso));
+    return { worker, dayIso: selected.dayIso, shifts, rest: null, status: shifts.length ? "legal" : "off" };
+  })();
+
+  const deploy = board?.deploy ?? null;
+  const hero = board?.hero ?? null;
+
+  return (
+    <div id="top" className="min-h-screen">
+      <a href="#main" className="sr-only-focusable fixed top-2 left-2 z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-accent-ink">
+        Skip to content
+      </a>
+      <Header deploy={deploy} />
+      <main id="main" className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-5 sm:py-8 [&>*]:min-w-0">
+        {loadError && !board && (
+          <div role="alert" className="rounded-2xl border-2 border-refuse bg-refuse-soft p-4">
+            <p className="font-bold">The schedule did not load.</p>
+            <p className="mt-1">{loadError}</p>
+            <Button className="mt-3" onClick={() => load(true)}>
+              Try again
+            </Button>
+          </div>
+        )}
+        {!board && !loadError && (
+          <div className="grid gap-3" aria-busy="true" aria-label="Loading the schedule">
+            <div className="h-6 w-2/3 rounded bg-surface-2" />
+            <div className="h-24 rounded-2xl bg-surface-2" />
+            <div className="h-40 rounded-2xl bg-surface-2" />
+          </div>
+        )}
+
+        {board && (
+          <>
+            <Hero
+              hero={hero}
+              check={heroCheck}
+              shifts={board.heatmap.shifts}
+              rule={rule}
+              savedRule={board.rule.hours}
+              ruleSource={{ label: board.rule.source_label, url: board.rule.source_url }}
+              deploy={deploy}
+              checking={checking}
+              onRuleInput={onRuleInput}
+              onRuleCommit={onRuleCommit}
+              onTrySwap={trySwap}
+              trying={trying}
+              notice={heroNotice}
+              onShowSql={() => {
+                if (heroCheck) setSql(sqlFromCheck("the refusal on screen", heroCheck));
+                document.getElementById("sql")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              onSaveRule={saveRule}
+              savingRule={savingRule}
+            />
+
+            <ProofLine counts={board.counts} />
+
+            {hero && (
+              <Section
+                id="finder"
+                kicker={`You're ${hero.giver.name}`}
+                title="Find me a legal swap tonight"
+                intro={
+                  <p>
+                    You can't do {day(hero.starts_at)}'s close, {clock(hero.starts_at)} to {clock(hero.ends_at)}. One SQL query checks every coworker and returns only the ones who keep both of
+                    you at {rule} hours' rest or more.
+                  </p>
+                }
+              >
+                <Finder
+                  shiftId={hero.shift_id}
+                  giverName={hero.giver.name}
+                  shiftStart={hero.starts_at}
+                  shiftEnd={hero.ends_at}
+                  rule={rule}
+                  savedRule={board.rule.hours}
+                  title="Find me a legal swap tonight"
+                  onSql={setSql}
+                  onSwapped={(o) => onChanged(o.status === "approved" ? hero.shift_id : undefined)}
+                />
+              </Section>
+            )}
+
+            <SqlPanel sql={sql} functionSource={board.function_source} />
+
+            <Section
+              id="heatmap"
+              kicker="One SQL query, on page load"
+              title="Rest across the whole schedule"
+              intro={<p>30 days, everyone on the team. Each cell is the rest before that day's shift, coloured by the rule above. Tap a cell to see the shift, find a cover or try any swap.</p>}
+            >
+              <Heatmap
+                shifts={board.heatmap.shifts}
+                workers={board.workers}
+                rule={rule}
+                selected={selected}
+                highlightShiftId={highlight}
+                onSelect={(c) => {
+                  setSelected({ workerId: c.worker.id, dayIso: c.dayIso });
+                  setSql({ title: "heatmap (one query)", text: board.heatmap.sql.text, params: board.heatmap.sql.params });
+                }}
+              />
+              <div className="mt-4" aria-live="polite">
+                {selectedCell && (
+                  <ShiftPanel
+                    cell={selectedCell}
+                    shifts={board.heatmap.shifts}
+                    workers={board.workers}
+                    rule={rule}
+                    savedRule={board.rule.hours}
+                    deploy={deploy}
+                    onSql={setSql}
+                    onChanged={onChanged}
+                    onClose={() => setSelected(null)}
+                  />
+                )}
+              </div>
+            </Section>
+
+            <Section id="race" kicker="Two swaps, the same second" title="Simulate Race Condition">
+              <Race onSql={setSql} onDone={() => load()} />
+            </Section>
+
+            <Section
+              id="import"
+              kicker="Netlify AI Gateway"
+              title="Photo of a paper schedule in, rows out"
+              intro={<p>Snap the schedule on the staff room wall. Nox proposes rows, you fix them, and nothing is saved until you press Confirm these shifts. Then the same rest check runs.</p>}
+            >
+              <Import deploy={deploy} onSql={setSql} onSaved={() => load()} />
+            </Section>
+
+            <Section
+              id="refusals"
+              kicker="Every refusal, with its SQL"
+              title="Refusals"
+              intro={<p>Each one keeps the query and parameters that refused it, and both shift times, so you can re-check it by subtracting.</p>}
+            >
+              <Refusals refusals={board.refusals} onSql={setSql} />
+            </Section>
+
+            {!deploy?.isProduction && (
+              <Section
+                id="sandbox"
+                kicker={deploy?.isSandbox ? "Sandbox" : "Local"}
+                title="Reset sandbox"
+                intro={
+                  <p>
+                    {deploy?.isSandbox ? "You're in a separate database branch. The live site is not affected. " : "You're on a local database. "}
+                    Reset puts back the seeded schedule, the 40 seeded swaps and their refusals, and the 11-hour rule. Your live refusals here are cleared too.
+                  </p>
+                }
+              >
+                <Button variant="danger" onClick={reset} busy={resetting}>
+                  Reset sandbox
+                </Button>
+                <p className="mt-2 text-sm text-muted">Database: {deploy?.database}</p>
+                <NoticeLine notice={sandboxNotice} />
+              </Section>
+            )}
+
+            <Claims />
+          </>
+        )}
+      </main>
+      <footer className="border-t border-line">
+        <div className="mx-auto grid max-w-6xl gap-2 px-4 py-6 text-sm text-muted">
+          <p>
+            Built by levithefirst for Netlify Unwrapped, Week 2: Work tools. Netlify Database runs the rest check and every swap. Netlify AI Gateway reads schedule photos.
+          </p>
+          <p>Nox is named after the Roman goddess of night, for the rest between a closing shift and the next morning's open.</p>
+        </div>
+      </footer>
+    </div>
+  );
+}

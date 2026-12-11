@@ -99,7 +99,8 @@ export async function performSwap(pool: PoolLike, input: SwapInput): Promise<Swa
       const check = await runCheck(client, moves, rule);
       mark(check.allowed ? "rest check passed" : "rest check failed", CHECK_SQL, check.sql.params);
 
-      if (input.holdMs && input.holdMs > 0) {
+      if (input.holdMs && input.holdMs > 0 && lockWait < input.holdMs / 2) {
+        // only the request that got the lock first holds it; the one that waited goes straight on
         await client.query("SELECT pg_sleep($1)", [input.holdMs / 1000]);
         mark(`held the lock for ${input.holdMs} ms so the other request has to wait`);
       }

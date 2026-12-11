@@ -11,9 +11,10 @@
     "lint:copy": "node scripts/check-copy.mjs",
     "lint:polling": "node scripts/check-no-polling.mjs",
     "lint:deps": "node scripts/check-pinned-deps.mjs",
-    "lint": "npm run lint:copy && npm run lint:polling && npm run lint:deps",
+    "lint": "npm run lint:copy && npm run lint:polling && npm run lint:deps && npm run lint:contrast",
     "seed:generate": "node scripts/generate-seed.mjs",
-    "proof-line": "node scripts/proof-line-count.mjs"
+    "proof-line": "node scripts/proof-line-count.mjs",
+    "lint:contrast": "node scripts/check-contrast.mjs > /dev/null && echo \"contrast check: OK (0 WCAG failures, light and dark)\""
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.1",

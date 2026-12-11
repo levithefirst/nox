@@ -127,6 +127,11 @@ function mulberry32(a) {
 const rand = mulberry32(20261214);
 const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const used = new Set(shifts.filter((s) => s.tag === "hero").map((s) => s.id));
+// Keep seeded swaps off the hand-placed mistakes (and the shift after each), so the heatmap shows them on load.
+for (const [name, d] of OVERRIDES) {
+  const wi = TEAM.findIndex(([n]) => n === name) + 1;
+  for (const s of shifts) if (s.worker === wi && [d, d + 1].includes(Math.floor((s.starts - START) / (24 * HOUR)))) used.add(s.id);
+}
 // keep the hero pair (Ana, Ben) out of the first two days
 const heroBlocked = (s) => (s.worker === 1 || s.worker === 2) && s.starts < START + 2 * 24 * HOUR;
 const dayOf = (ms) => Math.floor((ms - START) / (24 * HOUR));

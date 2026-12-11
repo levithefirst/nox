@@ -1,4 +1,4 @@
-import { CHECK_SQL, describe, movesFor, normaliseRow, runCheck, savedRule, WINDOW_END, WINDOW_START, type CheckResult } from "./check.js";
+import { CHECK_SQL, describe, movesFor, normaliseRow, runCheck, WINDOW_END, WINDOW_START, type CheckResult } from "./check.js";
 import type { PoolLike, Queryable } from "./db.js";
 import { performSwap, type SwapOutcome } from "./swap.js";
 
@@ -179,6 +179,17 @@ const RACE_GUARD = [4243, 0];
 export async function runRace(pool: PoolLike, opts: { keepRecords: boolean; holdMs?: number }): Promise<RaceResult> {
   const guard = await pool.connect();
   try {
+    // The local Netlify Database emulator (PGlite, built with Emscripten) runs every connection in one
+    // shared session, so two transactions cannot truly race there. Say so rather than show a fake result.
+    const ver = await guard.query<any>("SELECT version() AS v");
+    if (/emscripten|emcc/i.test(String(ver.rows[0]?.v ?? ""))) {
+      return {
+        ran: false,
+        note: "This is the local Netlify Database emulator, which runs every connection in one shared session, so two transactions cannot race here. Set NOX_DB_URL to a real Postgres, or run it on the deployed sandbox.",
+        requests: [],
+        cleaned_up: false,
+      };
+    }
     const got = await guard.query<any>("SELECT pg_try_advisory_lock($1, $2) AS ok", RACE_GUARD);
     if (!got.rows[0]?.ok) {
       return { ran: false, note: "Someone else is running the race right now. Try again in a few seconds.", requests: [], cleaned_up: false };
