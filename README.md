@@ -1,6 +1,6 @@
 # Nox: swap a shift from your phone, and it says no if either of you would get under 11 hours' rest  
 Close at 23:00, open at 07:00: 8 hours' rest. Nox refuses that swap, shows both shift times, and finds you a legal swap tonight.  
-**Try it in 90 seconds (no login):** 0 to 20s: read the refusal on the first screen. 20 to 45s: compare it with the plain swap app that approves the same swap, then move the rest-hours rule from 11 to 8 and watch it flip. 45 to 70s: tap "Find me a legal swap tonight". 70 to 90s: open "Try to break it", break the schedule, and press Reset.  
+**Try it in 90 seconds (no login):** 0 to 20s: read the refusal on the first screen. 20 to 45s: compare it with the plain swap app that approves the same swap, then tap 8h on the rest dial (11h, 10h, 8h presets) and watch the headline, the dial and the verdict flip together. 45 to 70s: tap "Find me a legal swap tonight". 70 to 90s: open "Try to break it", break the schedule, and press Reset.  
 **Proof Line:** Seeded demo data: a 30-day schedule, 12 people, 40 swap requests, 14 refused for breaking the 11-hour rest rule, each showing both shift times so you can re-check it by subtracting. Live refusals from real visits are counted separately on the site. Measured: 14 of 40 seeded swaps refused as of Dec 11, 2026 (re-run it with `npm run proof-line`, output in [docs/proof-line.md](docs/proof-line.md)).  
 **Why Netlify?** Every swap is checked and written in one Netlify Database transaction, and "Try to break it" is a deploy preview with its own Netlify Database branch, so judges can break the data while the real site stays safe. Netlify AI Gateway reads a photo of a paper schedule, and you confirm the rows before anything is saved.  
 **What we do not claim:** Nox is not legal advice, and 11 hours is not the rule everywhere, so the rule is editable and shows its source. The demo schedule and its refusals are seeded. The photo import only proposes rows.  
@@ -13,7 +13,7 @@ Core primitive: Netlify Database (rest check, transactions, preview branches). S
 |---|---|
 | ![Nox on desktop: the refusal, the plain swap app that approves it, and the Netlify at work strip](docs/screenshots/nox-desktop.png) | ![Nox on a phone: the refusal and the database branch label](docs/screenshots/nox-mobile.png) |
 
-**On screen, all from one `GET /api/board`:** the refusal, a "Plain swap app" card whose answer is a real overlap-only SQL query (it approves the same swap), a "Copy refusal" button, and a "Netlify at work" strip with the deploy context, the database branch, swaps checked in SQL, refusals stored, and AI Gateway live calls next to cache hits.
+**On screen, all from one `GET /api/board`:** the refusal, a "Plain swap app" card whose answer is a real overlap-only SQL query (it approves the same swap), a "No, but this one works" line inside the refusal with the next best legal swap (the first row of the legal swap finder query) and a one tap button to try it, a "Copy refusal" button, and a "Netlify at work" strip with the deploy context, the database branch, swaps checked in SQL, refusals stored, and AI Gateway live calls next to the answers cached in Postgres.
 
 ## How it works
 
@@ -148,7 +148,7 @@ The 40 seeded swap requests go through `nox_check_swap` in order inside `nox_res
 
 ## What's next
 
-- Rest-rule presets with their sources, so a team outside the UK picks its rule in one tap.
+- Rest-rule presets with their sources for more countries (the dial already has 11h, 10h and 8h).
 - A shareable offer link that opens on a pre-checked swap for one coworker.
 - A rest report download for a manager to audit the whole schedule.
 - A 60-second demo video, recorded on the live site before Dec 15.

@@ -2,11 +2,11 @@ import { useState } from "react";
 import type { DeployInfo } from "../types";
 import { NoxLogo } from "./NoxLogo";
 
-function contextLabel(d: DeployInfo | null): { text: string; detail: string | null } {
+function contextLabel(d: DeployInfo | null): { text: string; more?: string; detail: string | null } {
   if (!d) return { text: "Connecting", detail: null };
   if (d.isProduction) return { text: "Live site", detail: "DB branch: production" };
-  if (d.context === "deploy-preview") return { text: "Sandbox: deploy preview", detail: `DB branch: ${d.branch ?? d.database}` };
-  if (d.context === "branch-deploy") return { text: "Sandbox: branch deploy", detail: `DB branch: ${d.branch ?? d.database}` };
+  if (d.context === "deploy-preview") return { text: "Sandbox", more: ": deploy preview", detail: `DB branch: ${d.branch ?? d.database}` };
+  if (d.context === "branch-deploy") return { text: "Sandbox", more: ": branch deploy", detail: `DB branch: ${d.branch ?? d.database}` };
   return { text: `Local: ${d.context}`, detail: `DB: ${d.database}` };
 }
 
@@ -35,11 +35,23 @@ export function Header({ deploy }: { deploy: DeployInfo | null }) {
         >
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${deploy?.isProduction ? "bg-legal" : "bg-warn"}`} />
           <span className="flex min-w-0 flex-col leading-tight sm:flex-row sm:gap-1">
-            <span className="truncate">{label.text}</span>
+            <span className="truncate">
+              {label.text}
+              {/* Phones get the short form, so the full branch name always fits on the second line. */}
+              {label.more && <span className="hidden sm:inline">{label.more}</span>}
+            </span>
             {label.detail && (
-              <span className="truncate font-normal text-muted" data-testid="db-branch">
+              // Never cut off: on a phone a long branch name wraps instead of ending in an ellipsis.
+              <span className="font-normal break-all text-muted sm:break-normal sm:whitespace-nowrap" data-testid="db-branch">
                 <span className="hidden sm:inline">· </span>
-                {label.detail}
+                {label.detail.startsWith("DB ") ? (
+                  <>
+                    <span className="hidden sm:inline">DB </span>
+                    {label.detail.slice(3)}
+                  </>
+                ) : (
+                  label.detail
+                )}
               </span>
             )}
           </span>

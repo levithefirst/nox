@@ -1,5 +1,11 @@
 import type { Board } from "../types";
 
+/** "4 cached answers in Postgres", plus the cache hits only once there are some. */
+export function aiNote(cached: number, hits: number): string {
+  if (hits > 0) return cached + " cached in Postgres (" + hits + " cache " + (hits === 1 ? "hit" : "hits") + ")";
+  return cached + " cached " + (cached === 1 ? "answer" : "answers") + " in Postgres";
+}
+
 /** Netlify Database and Netlify AI Gateway at work, read in the same GET /api/board as the rest of the page. No polling. */
 export function NetlifyAtWork({ board }: { board: Board }) {
   const d = board.deploy;
@@ -11,7 +17,7 @@ export function NetlifyAtWork({ board }: { board: Board }) {
     { label: "Database branch", value: d.isProduction ? "production" : (d.branch ?? d.database), note: "endpoint " + d.database },
     { label: "Swaps checked in SQL", value: String(p.swaps_checked), note: "nox_check_swap, one transaction each" },
     { label: "Refusals stored", value: String(p.refusals_total), note: seeded + " seeded, " + live + " live" },
-    { label: "AI Gateway", value: p.ai_live_calls + " live " + (p.ai_live_calls === 1 ? "call" : "calls"), note: p.ai_cache_hits + " cache hits, " + p.ai_cached_answers + " cached answers" },
+    { label: "AI Gateway", value: p.ai_live_calls + " live " + (p.ai_live_calls === 1 ? "call" : "calls"), note: aiNote(p.ai_cached_answers, p.ai_cache_hits) },
   ];
   return (
     <section aria-labelledby="netlify-at-work-title" className="rounded-[24px] border border-line bg-surface" data-testid="netlify-at-work">
