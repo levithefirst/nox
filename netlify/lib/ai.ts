@@ -146,7 +146,8 @@ export class GatewayUnavailable extends Error {
 }
 
 export async function cacheGet(db: Queryable, hash: string): Promise<ImportResult | null> {
-  const { rows } = await db.query<any>("SELECT result FROM ai_cache WHERE input_sha256 = $1", [hash]);
+  // Reading a cached answer also counts the hit, in the same statement.
+  const { rows } = await db.query<any>("UPDATE ai_cache SET hits = hits + 1 WHERE input_sha256 = $1 RETURNING result", [hash]);
   return rows[0]?.result ?? null;
 }
 
