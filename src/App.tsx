@@ -5,6 +5,7 @@ import { Header } from "./components/Header";
 import { Heatmap, type Cell } from "./components/Heatmap";
 import { Hero } from "./components/Hero";
 import { Import } from "./components/Import";
+import { NetlifyAtWork } from "./components/NetlifyAtWork";
 import { Claims, ProofLine } from "./components/ProofLine";
 import { Race } from "./components/Race";
 import { Refusals } from "./components/Refusals";
@@ -12,7 +13,7 @@ import { ShiftPanel } from "./components/ShiftPanel";
 import { SqlPanel } from "./components/SqlPanel";
 import { Button, NoticeLine, Section, type Notice } from "./components/ui";
 import { clock, day } from "./format";
-import type { Board, CheckResult, SqlShown, SwapOutcome } from "./types";
+import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome } from "./types";
 
 function sqlFromCheck(title: string, c: CheckResult): SqlShown {
   return {
@@ -28,6 +29,7 @@ export default function App() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rule, setRule] = useState(11);
   const [heroCheck, setHeroCheck] = useState<CheckResult | null>(null);
+  const [heroPlain, setHeroPlain] = useState<PlainCheck | null>(null);
   const [checking, setChecking] = useState(false);
   const [sql, setSql] = useState<SqlShown | null>(null);
   const [selected, setSelected] = useState<{ workerId: number; dayIso: string } | null>(null);
@@ -45,9 +47,10 @@ export default function App() {
     const seq = ++checkSeq.current;
     setChecking(true);
     try {
-      const res = await postJson<{ check: CheckResult }>("/api/check", { shiftId: b.hero.shift_id, takerId: b.hero.taker.id, rule: value });
+      const res = await postJson<{ check: CheckResult; plain: PlainCheck }>("/api/check", { shiftId: b.hero.shift_id, takerId: b.hero.taker.id, rule: value });
       if (seq !== checkSeq.current) return; // a newer value is on its way
       setHeroCheck(res.check);
+      setHeroPlain(res.plain);
       setSql(sqlFromCheck(`rest check at ${value} hours`, res.check));
     } catch (e) {
       if (seq === checkSeq.current) setHeroNotice({ tone: "error", text: (e as ApiError).message });
@@ -63,6 +66,7 @@ export default function App() {
         const b = await getJson<Board>("/api/board");
         setBoard(b);
         setLoadError(null);
+        setHeroPlain(b.hero?.plain ?? null);
         if (first) {
           setRule(b.rule.hours);
           ruleRef.current = b.rule.hours;
@@ -138,6 +142,7 @@ export default function App() {
       setSandboxNotice({ tone: "success", text: "The seeded schedule, swaps and refusals are back, in this database branch only." });
       const b = await getJson<Board>("/api/board");
       setBoard(b);
+      setHeroPlain(b.hero?.plain ?? null);
       setRule(b.rule.hours);
       ruleRef.current = b.rule.hours;
       setHeroCheck(b.hero?.check ?? null);
@@ -170,7 +175,7 @@ export default function App() {
         Skip to content
       </a>
       <Header deploy={deploy} />
-      <main id="main" className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-5 sm:py-8 [&>*]:min-w-0">
+      <main id="main" className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 pt-5 pb-8 sm:pt-8 [&>*]:min-w-0">
         {loadError && !board && (
           <div role="alert" className="rounded-2xl border-2 border-refuse bg-refuse-soft p-4">
             <p className="font-bold">The schedule did not load.</p>
@@ -181,9 +186,12 @@ export default function App() {
           </div>
         )}
         {!board && !loadError && (
-          <div className="grid gap-3" aria-busy="true" aria-label="Loading the schedule">
-            <div className="h-6 w-2/3 rounded bg-surface-2" />
-            <div className="h-24 rounded-2xl bg-surface-2" />
+          // Same rough size as the loaded first screen, so nothing below jumps when /api/board answers.
+          <div className="grid min-h-[1600px] content-start gap-5" aria-busy="true" aria-label="Loading the schedule">
+            <div className="h-5 w-2/3 rounded bg-surface-2" />
+            <div className="h-20 rounded-2xl bg-surface-2 sm:h-12" />
+            <div className="h-48 rounded-2xl bg-surface-2" />
+            <div className="h-64 rounded-2xl bg-surface-2" />
             <div className="h-40 rounded-2xl bg-surface-2" />
           </div>
         )}
@@ -193,6 +201,11 @@ export default function App() {
             <Hero
               hero={hero}
               check={heroCheck}
+              plain={heroPlain}
+              onShowPlainSql={() => {
+                if (heroPlain) setSql({ title: "plain swap app: overlap only", text: heroPlain.sql.text, params: heroPlain.sql.params });
+                document.getElementById("sql")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
               shifts={board.heatmap.shifts}
               rule={rule}
               savedRule={board.rule.hours}
@@ -211,6 +224,8 @@ export default function App() {
               onSaveRule={saveRule}
               savingRule={savingRule}
             />
+
+            <NetlifyAtWork board={board} />
 
             <ProofLine counts={board.counts} />
 
@@ -323,7 +338,8 @@ export default function App() {
         )}
       </main>
       <footer className="border-t border-line">
-        <div className="mx-auto grid max-w-6xl gap-2 px-4 py-6 text-sm text-muted">
+        {/* Bottom clearance so the free-plan "Powered by Netlify" badge (bottom right, about 190 x 44 px) never covers text. */}
+        <div className="mx-auto grid max-w-6xl gap-2 px-4 pt-6 pb-24 text-sm text-muted">
           <p>
             Built by levithefirst for Netlify Unwrapped, Week 2: Work tools. Netlify Database runs the rest check and every swap. Netlify AI Gateway reads schedule photos.
           </p>

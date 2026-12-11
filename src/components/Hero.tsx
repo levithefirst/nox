@@ -1,13 +1,52 @@
-import { useEffect, useRef, useState } from "react";
-import type { CheckResult, DeployInfo, Hero as HeroData, Shift } from "../types";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { CheckResult, DeployInfo, Hero as HeroData, PlainCheck, Shift } from "../types";
 import { clock, day, dayKey, hours } from "../format";
 import { Button, CheckIcon, CrossIcon, NoticeLine, StatusPill, type Notice } from "./ui";
 
-const BREAK_URL = __NOX_BREAK_URL__;
+/** The long-lived "Try to break it" deploy preview. NOX_BREAK_URL at build time wins; this keeps local dev and other previews working. */
+export const DEFAULT_BREAK_URL = "https://deploy-preview-1--nox-guard.netlify.app";
+const BREAK_URL = __NOX_BREAK_URL__ || DEFAULT_BREAK_URL;
+const SITE_URL = "https://nox-guard.netlify.app";
+
+function onBreakSite(): boolean {
+  try {
+    return typeof location !== "undefined" && location.origin === new URL(BREAK_URL).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** The text "Copy refusal" puts on the clipboard: the answer, the math and the link. */
+export function shareText(check: CheckResult): string {
+  const w = check.worst;
+  const body = check.message.replace(/^(No|Allowed)\.\s*/, "");
+  const math = w && !w.overlap ? ` ${clock(w.next_shift_start)} minus ${clock(w.prev_shift_end)} the night before is ${hours(w.rest_hours)} of rest.` : "";
+  return `Nox ${check.allowed ? "allowed" : "refused"} this swap. ${body}${math} Check it yourself: ${SITE_URL}`;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
 
 export function Hero(props: {
   hero: HeroData | null;
   check: CheckResult | null;
+  plain: PlainCheck | null;
+  onShowPlainSql: () => void;
   shifts: Shift[];
   rule: number;
   savedRule: number;
@@ -23,7 +62,15 @@ export function Hero(props: {
   onSaveRule: () => void;
   savingRule: boolean;
 }) {
-  const { hero, check, deploy } = props;
+  const { hero, check, deploy, plain } = props;
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    if (!check) return;
+    const ok = await copyText(shareText(check));
+    setCopied(ok ? "copied" : "failed");
+    // Only resets a label. No request is made.
+    setTimeout(() => setCopied("idle"), 2500);
+  };
   const worst = check?.worst ?? null;
   const prevShift = worst ? props.shifts.find((s) => s.id === worst.prev_shift_id) : undefined;
   const nextShift = worst ? props.shifts.find((s) => s.id === worst.next_shift_id) : undefined;
@@ -69,10 +116,26 @@ export function Hero(props: {
             <p className="mt-2 text-[15px]">
               {hero.giver.name} gives {day(hero.starts_at)}, {clock(hero.starts_at)} to {clock(hero.ends_at)} to {hero.taker.name}.
             </p>
-            <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 font-semibold">
-              <CheckIcon /> Swap approved
+            <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 font-semibold" data-testid="plain-verdict">
+              {plain === null ? (
+                "Checking..."
+              ) : plain.allowed ? (
+                <>
+                  <CheckIcon /> Swap approved
+                </>
+              ) : (
+                <>
+                  <CrossIcon /> Refused: two shifts at once
+                </>
+              )}
             </p>
-            <p className="mt-3 text-sm text-muted">It only checks that {hero.taker.name} is free that evening. It never looks at the next morning.</p>
+            <p className="mt-3 text-sm text-muted">
+              Computed live: one SQL query that only checks {hero.taker.name} is not on another shift at the same time. It never looks at the rest before the next
+              morning.
+            </p>
+            <Button className="mt-3" variant="quiet" onClick={props.onShowPlainSql}>
+              Show its SQL
+            </Button>
           </article>
           <article
             className={`rounded-2xl border-2 p-4 ${check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft"}`}
@@ -110,10 +173,26 @@ export function Hero(props: {
               <Button variant="secondary" onClick={props.onShowSql}>
                 Show the SQL
               </Button>
-              <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying}>
+              <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying} busyLabel="Checking rest...">
                 Try this swap for real
               </Button>
+              <Button variant="secondary" onClick={copy} data-testid="copy-refusal">
+                {copied === "copied" ? (
+                  <>
+                    <CheckIcon /> Copied
+                  </>
+                ) : copied === "failed" ? (
+                  "Copy failed"
+                ) : check.allowed ? (
+                  "Copy result"
+                ) : (
+                  "Copy refusal"
+                )}
+              </Button>
             </div>
+            <p className="sr-only" aria-live="polite">
+              {copied === "copied" ? "Copied to the clipboard." : ""}
+            </p>
             <NoticeLine notice={props.notice} />
           </article>
         </div>
@@ -125,7 +204,7 @@ export function Hero(props: {
 }
 
 function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
-  if (deploy?.isSandbox) {
+  if (deploy?.isSandbox && onBreakSite()) {
     return (
       <div className="rounded-2xl border-2 border-warn bg-warn-soft p-4">
         <p className="font-bold">You're in a separate database branch. The live site is not affected.</p>
@@ -140,16 +219,18 @@ function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
     <div className="rounded-2xl border border-line bg-surface p-4">
       <p className="font-bold">Think the check is wrong? Try to break it.</p>
       <p className="mt-1 text-sm text-muted">A copy of this site on its own Netlify Database branch. Delete shifts, race two swaps, then reset.</p>
-      {BREAK_URL ? (
-        <a href={BREAK_URL} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 font-semibold text-accent-ink" rel="noopener">
-          Try to break it
-          <span aria-hidden="true">→</span>
-        </a>
-      ) : (
-        <span className="mt-3 inline-flex min-h-11 cursor-not-allowed items-center rounded-lg border border-line-strong bg-surface-2 px-4 font-semibold text-muted" aria-disabled="true">
-          Try to break it: Sandbox link coming soon
-        </span>
-      )}
+      <a
+        href={BREAK_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="break-it"
+        className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 font-semibold text-accent-ink"
+      >
+        Try to break it
+        <span aria-hidden="true">→</span>
+        <span className="sr-only"> (opens the sandbox in a new tab)</span>
+      </a>
+      {deploy?.isSandbox && <p className="mt-2 text-sm text-muted">This review build also runs on its own database branch, so the live site is safe here too.</p>}
     </div>
   );
 }
@@ -186,6 +267,7 @@ function RuleControl(props: {
             onPointerUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
             onKeyUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
             className="mt-2 h-11 w-full"
+            aria-label="Minimum rest between shifts, in hours"
             aria-describedby="rule-help"
           />
         </div>
@@ -197,6 +279,7 @@ function RuleControl(props: {
             <input
               id="rule-number"
               type="number"
+              aria-label="Rest hours"
               inputMode="decimal"
               min={0}
               max={24}
@@ -214,7 +297,7 @@ function RuleControl(props: {
             <span className="text-sm text-muted">hours</span>
           </div>
         </div>
-        <p className="flex min-h-11 items-center gap-2 text-sm font-semibold" aria-live="polite">
+        <p className="flex min-h-11 basis-full items-center gap-2 text-sm font-semibold" aria-live="polite">
           {props.checking ? (
             <span className="text-muted">Re-running the SQL check...</span>
           ) : props.check ? (
@@ -265,9 +348,11 @@ function Timeline(p: {
 }) {
   const box = useRef<HTMLElement>(null);
   const [W, setW] = useState(720);
-  useEffect(() => {
+  // Measure before the first paint so the chart never changes height after it shows (no layout shift).
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    setW(Math.max(280, Math.round(el.clientWidth - 2)));
     // Re-measure only when the box changes size (rotation, resize). No timers.
     const ro = new ResizeObserver(() => setW(Math.max(280, Math.round(el.clientWidth - 2))));
     ro.observe(el);
