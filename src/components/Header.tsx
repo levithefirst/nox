@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { DeployInfo } from "../types";
+import { NoxLogo } from "./NoxLogo";
 
 function contextLabel(d: DeployInfo | null): { text: string; detail: string | null } {
   if (!d) return { text: "Connecting", detail: null };
@@ -22,8 +23,9 @@ export function Header({ deploy }: { deploy: DeployInfo | null }) {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
-        <a href="#top" className="flex min-h-11 items-center text-2xl font-extrabold tracking-tight text-accent" aria-label="Nox, back to top">
-          Nox
+        <a href="#top" className="flex min-h-11 items-center gap-2 text-2xl font-extrabold tracking-tight text-accent" aria-label="Nox, back to top">
+          <NoxLogo className="h-7 w-7 shrink-0" />
+          <span>Nox</span>
         </a>
         <span
           className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-xs font-semibold ${
