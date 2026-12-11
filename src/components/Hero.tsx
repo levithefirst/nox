@@ -1,13 +1,127 @@
-import { useEffect, useRef, useState } from "react";
-import type { CheckResult, DeployInfo, Hero as HeroData, Shift } from "../types";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { CheckResult, DeployInfo, Hero as HeroData, PlainCheck, Shift } from "../types";
 import { clock, day, dayKey, hours } from "../format";
+import { NoxLogo } from "./NoxLogo";
+import { RestDial } from "./RestDial";
 import { Button, CheckIcon, CrossIcon, NoticeLine, StatusPill, type Notice } from "./ui";
 
-const BREAK_URL = __NOX_BREAK_URL__;
+/** The long-lived "Try to break it" deploy preview. NOX_BREAK_URL at build time wins; this keeps local dev and other previews working. */
+export const DEFAULT_BREAK_URL = "https://deploy-preview-1--nox-guard.netlify.app";
+const BREAK_URL = __NOX_BREAK_URL__ || DEFAULT_BREAK_URL;
+const SITE_URL = "https://nox-guard.netlify.app";
+
+function onBreakSite(): boolean {
+  try {
+    return typeof location !== "undefined" && location.origin === new URL(BREAK_URL).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** The text "Copy refusal" puts on the clipboard: the answer, the math and the link. */
+export function shareText(check: CheckResult): string {
+  const w = check.worst;
+  const body = check.message.replace(/^(No|Allowed)\.\s*/, "");
+  const math = w && !w.overlap ? " " + clock(w.next_shift_start) + " minus " + clock(w.prev_shift_end) + " the night before is " + hours(w.rest_hours) + " of rest." : "";
+  return "Nox " + (check.allowed ? "allowed" : "refused") + " this swap. " + body + math + " Check it yourself: " + SITE_URL;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+const hourOf = (iso: string) => {
+  const [h, m] = clock(iso).split(":").map(Number);
+  return h + m / 60;
+};
+
+/** A tactile object set inline in the headline, sized in em so it scales with the type. */
+function Chip({ children, tone = "plain", className = "" }: { children: ReactNode; tone?: "plain" | "refuse" | "legal"; className?: string }) {
+  const toneCls =
+    tone === "refuse" ? "border-refuse bg-refuse-soft text-refuse" : tone === "legal" ? "border-legal bg-legal-soft text-legal" : "border-line-strong bg-surface text-ink";
+  return (
+    <span
+      className={"nx-chip mx-[0.06em] inline-flex items-center gap-[0.2em] rounded-[0.3em] border px-[0.24em] py-[0.08em] align-[0.04em] text-[0.8em] leading-none whitespace-nowrap " + toneCls + " " + className}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Mini clock face. The hour hand sweeps from one time to another on load (transform only). */
+function ClockFace({ from, to }: { from: number; to: number }) {
+  const toDeg = (to % 12) * 30;
+  let fromDeg = (from % 12) * 30;
+  if (fromDeg >= toDeg) fromDeg -= 360;
+  const style = { "--from": fromDeg + "deg", "--to": toDeg + "deg" } as CSSProperties;
+  return (
+    <svg viewBox="0 0 32 32" className="h-[0.86em] w-[0.86em] shrink-0" aria-hidden="true">
+      <circle cx="16" cy="16" r="14" fill="var(--nox-surface)" stroke="currentColor" strokeWidth="2" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <line key={i} x1="16" y1="4" x2="16" y2={i % 3 === 0 ? 7.5 : 6} stroke="currentColor" strokeWidth={i % 3 === 0 ? 2 : 1.2} transform={"rotate(" + i * 30 + " 16 16)"} />
+      ))}
+      <line x1="16" y1="16" x2="16" y2="8" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" className="nx-hand" style={style} />
+      <line x1="16" y1="16" x2="16" y2="5.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="16" cy="16" r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+const SENTENCE = /^No\. (.+?) would close at (\d{2}:\d{2}) and open at (\d{2}:\d{2}): (.+?) rest, rule is (.+?)\.$/;
+
+/** The server's refusal sentence, rendered with its numbers as objects. The text content stays word for word. */
+function Headline({ check }: { check: CheckResult }) {
+  const m = check.message.match(SENTENCE);
+  const w = check.worst;
+  if (!m || !w) return <>{check.message}</>;
+  const [, name, close, open, rest, rule] = m;
+  return (
+    <>
+      <span className="text-refuse">No.</span> <Chip>
+        <span aria-hidden="true" data-initial={name.slice(0, 1)} className="nx-initial inline-flex h-[1.1em] w-[1.1em] items-center justify-center rounded-full bg-accent text-[0.55em] text-accent-ink" />
+        {name}
+      </Chip>{" "}
+      would close at{" "}
+      <Chip>
+        <NoxLogo className="h-[0.8em] w-[0.8em] shrink-0 text-accent" />
+        <span>{close}</span>
+      </Chip>{" "}
+      and open at{" "}
+      <span className="whitespace-nowrap">
+        <Chip>
+          <ClockFace from={hourOf(w.prev_shift_end)} to={hourOf(w.next_shift_start)} />
+          <span>{open}</span>
+        </Chip>
+        :
+      </span>{" "}
+      <Chip tone="refuse" className="nx-stamp [animation-delay:1100ms]">
+        <CrossIcon className="h-[0.6em] w-[0.6em]" />
+        {rest}
+      </Chip>{" "}
+      rest, rule is <Chip>{rule}</Chip>.
+    </>
+  );
+}
 
 export function Hero(props: {
   hero: HeroData | null;
   check: CheckResult | null;
+  plain: PlainCheck | null;
+  onShowPlainSql: () => void;
   shifts: Shift[];
   rule: number;
   savedRule: number;
@@ -23,133 +137,246 @@ export function Hero(props: {
   onSaveRule: () => void;
   savingRule: boolean;
 }) {
-  const { hero, check, deploy } = props;
+  const { hero, check, deploy, plain } = props;
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    if (!check) return;
+    const ok = await copyText(shareText(check));
+    setCopied(ok ? "copied" : "failed");
+    // Only resets a label. No request is made.
+    setTimeout(() => setCopied("idle"), 2500);
+  };
   const worst = check?.worst ?? null;
   const prevShift = worst ? props.shifts.find((s) => s.id === worst.prev_shift_id) : undefined;
   const nextShift = worst ? props.shifts.find((s) => s.id === worst.next_shift_id) : undefined;
+  const prevStart = worst ? (prevShift?.starts_at ?? new Date(new Date(worst.prev_shift_end).getTime() - 8 * 36e5).toISOString()) : "";
+  const nextEnd = worst ? (nextShift?.ends_at ?? new Date(new Date(worst.next_shift_start).getTime() + 8 * 36e5).toISOString()) : "";
+  const replay = check ? check.rule + ":" + (worst?.rest_hours ?? "x") + ":" + check.allowed : "none";
+  const sandboxHere = !!deploy?.isSandbox && onBreakSite();
 
   return (
-    <section aria-labelledby="hero-title" className="grid min-w-0 grid-cols-1 gap-5 [&>*]:min-w-0">
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.4fr_1fr] lg:items-end [&>*]:min-w-0">
-        <div>
-          <p className="text-sm font-semibold text-muted">
-            {hero ? `${hero.giver.name} wants to hand over ${day(hero.starts_at)}'s close, ${clock(hero.starts_at)} to ${clock(hero.ends_at)}. ${hero.taker.name} offers to take it.` : "The demo swap"}
-          </p>
-          <h1 id="hero-title" className="mt-2 text-[28px] leading-[1.15] font-extrabold tracking-tight sm:text-4xl" aria-live="polite">
-            {check ? check.message : hero === null ? "The demo shift is gone." : "Checking the swap..."}
-          </h1>
-          {hero === null && (
-            <p className="mt-2 text-muted">Someone deleted or moved the shift this demo uses. Press Reset sandbox to bring it back.</p>
-          )}
-        </div>
-        <BreakIt deploy={deploy} />
+    <section aria-labelledby="hero-title" className="grid min-w-0 grid-cols-1 gap-8 [&>*]:min-w-0 sm:gap-10">
+      <div className="grid gap-5 pt-4 sm:pt-10">
+        {sandboxHere && <SandboxBanner />}
+        <p className="nx-rise inline-flex max-w-full items-start gap-2 justify-self-start rounded-2xl border border-line bg-surface py-1.5 pr-3 pl-1.5 text-sm font-semibold text-muted sm:items-center sm:rounded-full">
+          <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-normal tracking-wider text-ink uppercase">Swap request</span>
+          <span className="min-w-0">
+            {hero ? hero.giver.name + " wants to hand over " + day(hero.starts_at) + "'s close, " + clock(hero.starts_at) + " to " + clock(hero.ends_at) + ". " + hero.taker.name + " offers to take it." : "The demo swap"}
+          </span>
+        </p>
+        <h1
+          id="hero-title"
+          className="font-display max-w-[1120px] text-[clamp(34px,5vw,72px)] leading-[1.14] tracking-[-0.02em] text-ink"
+          aria-live="polite"
+        >
+          {check ? <Headline key={replay} check={check} /> : hero === null ? "The demo shift is gone." : "Checking the swap..."}
+        </h1>
+        {hero === null && <p className="text-muted">Someone deleted or moved the shift this demo uses. Press Reset sandbox to bring it back.</p>}
+        <p className="max-w-[640px] text-[17px] leading-relaxed text-muted sm:text-lg">
+          Swap a shift from your phone. Nox says no when either of you would get under {props.savedRule} hours' rest, and shows you the subtraction.
+        </p>
+        {!sandboxHere && <BreakIt deploy={deploy} />}
       </div>
 
-      {check && worst && (
-        <Timeline
-          prevStart={prevShift?.starts_at ?? new Date(new Date(worst.prev_shift_end).getTime() - 8 * 36e5).toISOString()}
-          prevEnd={worst.prev_shift_end}
-          nextStart={worst.next_shift_start}
-          nextEnd={nextShift?.ends_at ?? new Date(new Date(worst.next_shift_start).getTime() + 8 * 36e5).toISOString()}
-          prevLabel={`${worst.prev_label ?? "Shift"} ${clock(prevShift?.starts_at ?? worst.prev_shift_end)} to ${clock(worst.prev_shift_end)}`}
-          nextLabel={`${worst.next_label ?? "Shift"} ${clock(worst.next_shift_start)} to ${clock(nextShift?.ends_at ?? worst.next_shift_start)}`}
-          rest={worst.rest_hours}
-          rule={check.rule}
-          allowed={check.allowed}
-          name={worst.worker_name}
-        />
-      )}
-
       {hero && check && (
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 [&>*]:min-w-0">
-          <article className="rounded-2xl border border-line bg-surface p-4" aria-labelledby="plain-title">
-            <h2 id="plain-title" className="text-sm font-semibold text-muted">
-              Plain swap app
-            </h2>
-            <p className="mt-2 text-[15px]">
-              {hero.giver.name} gives {day(hero.starts_at)}, {clock(hero.starts_at)} to {clock(hero.ends_at)} to {hero.taker.name}.
+        <div className="nx-window rounded-[28px] border border-line-strong bg-surface p-2 sm:p-3" data-testid="swap-window">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 pt-1 pb-3 sm:px-3">
+            <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+              <NoxLogo className="h-5 w-5 shrink-0 text-accent" />
+              <span>Swap check</span>
+              {worst && (
+                <span className="truncate font-mono text-xs font-normal text-muted">
+                  {day(worst.prev_shift_end)} into {day(worst.next_shift_start)}
+                </span>
+              )}
             </p>
-            <p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 font-semibold">
-              <CheckIcon /> Swap approved
-            </p>
-            <p className="mt-3 text-sm text-muted">It only checks that {hero.taker.name} is free that evening. It never looks at the next morning.</p>
-          </article>
-          <article
-            className={`rounded-2xl border-2 p-4 ${check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft"}`}
-            aria-labelledby="nox-title"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="nox-title" className="text-sm font-semibold">
-                Nox
-              </h2>
-              <StatusPill allowed={check.allowed} />
+            <p className="font-mono text-xs text-muted">nox_check_swap on Netlify Database</p>
+          </div>
+
+          <div className="grid gap-2 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] [&>*]:min-w-0">
+            <div className="flex items-center justify-center rounded-[20px] border border-line bg-bg p-4">
+              {worst ? (
+                <RestDial
+                  key={replay}
+                  prevStart={prevStart}
+                  prevEnd={worst.prev_shift_end}
+                  nextStart={worst.next_shift_start}
+                  nextEnd={nextEnd}
+                  rest={worst.rest_hours}
+                  rule={check.rule}
+                  allowed={check.allowed}
+                  name={worst.worker_name}
+                />
+              ) : (
+                <p className="py-16 text-center text-muted">No shift sits close enough to matter.</p>
+              )}
             </div>
-            {worst ? (
-              <>
-                <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-muted">{worst.worker_name} finishes</dt>
-                    <dd className="text-lg font-bold tabular">{clock(worst.prev_shift_end)}</dd>
-                    <dd className="text-muted">{day(worst.prev_shift_end)}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted">and starts again</dt>
-                    <dd className="text-lg font-bold tabular">{clock(worst.next_shift_start)}</dd>
-                    <dd className="text-muted">{day(worst.next_shift_start)}</dd>
-                  </div>
-                </dl>
+
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 [&>*]:min-w-0">
+              <article className="nx-rise flex flex-col rounded-[20px] border border-line bg-bg p-4 [animation-delay:250ms] sm:p-5" aria-labelledby="plain-title">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 id="plain-title" className="text-sm font-semibold text-muted">
+                    Plain swap app
+                  </h2>
+                  <span className="font-mono text-[11px] text-muted uppercase">overlap only</span>
+                </div>
                 <p className="mt-3 text-[15px]">
-                  <strong className="tabular">{clock(worst.next_shift_start)}</strong> minus <strong className="tabular">{clock(worst.prev_shift_end)}</strong> the night before
-                  is <strong className={check.allowed ? "text-legal" : "text-refuse"}>{hours(worst.rest_hours)}</strong> of rest. The rule is {hours(check.rule)}.
+                  {hero.giver.name} gives {day(hero.starts_at)}, {clock(hero.starts_at)} to {clock(hero.ends_at)} to {hero.taker.name}.
                 </p>
-              </>
-            ) : (
-              <p className="mt-3">No shift sits close enough to matter.</p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="secondary" onClick={props.onShowSql}>
-                Show the SQL
-              </Button>
-              <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying}>
-                Try this swap for real
-              </Button>
+                <p className="font-display mt-4 inline-flex items-center gap-2 self-start rounded-xl border border-line-strong bg-surface px-3 py-2 text-2xl text-ink" data-testid="plain-verdict">
+                  {plain === null ? (
+                    "Checking..."
+                  ) : plain.allowed ? (
+                    <>
+                      <CheckIcon className="h-5 w-5" /> Swap approved
+                    </>
+                  ) : (
+                    <>
+                      <CrossIcon className="h-5 w-5" /> Refused: two shifts at once
+                    </>
+                  )}
+                </p>
+                {plain?.allowed && !check.allowed && worst && !worst.overlap && (
+                  <p className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-warn">
+                    <span aria-hidden="true">!</span> {worst.worker_name} still gets {hours(worst.rest_hours)} of rest.
+                  </p>
+                )}
+                <p className="mt-3 text-sm text-muted">
+                  Computed live: one SQL query that only checks {hero.taker.name} is not on another shift at the same time. It never looks at the rest before the next morning.
+                </p>
+                <div className="mt-auto pt-3">
+                  <Button variant="quiet" onClick={props.onShowPlainSql}>
+                    Show its SQL
+                  </Button>
+                </div>
+              </article>
+
+              <article
+                className={"flex flex-col rounded-[20px] border-2 p-4 sm:p-5 " + (check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft")}
+                aria-labelledby="nox-title"
+                data-testid="nox-card"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 id="nox-title" className="flex items-center gap-1.5 text-sm font-semibold">
+                    <NoxLogo className="h-4 w-4 text-accent" /> Nox
+                  </h2>
+                  <span key={replay} className="nx-stamp inline-flex [animation-delay:1200ms]">
+                    <StatusPill allowed={check.allowed} size="lg" />
+                  </span>
+                </div>
+                {worst ? (
+                  <>
+                    <dl className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                      <div>
+                        <dt className="text-muted">{worst.worker_name} finishes</dt>
+                        <dd className="font-display text-3xl">{clock(worst.prev_shift_end)}</dd>
+                        <dd className="text-muted">{day(worst.prev_shift_end)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted">and starts again</dt>
+                        <dd className="font-display text-3xl">{clock(worst.next_shift_start)}</dd>
+                        <dd className="text-muted">{day(worst.next_shift_start)}</dd>
+                      </div>
+                    </dl>
+                    <p className="mt-3 text-[15px]">
+                      <strong className="tabular">{clock(worst.next_shift_start)}</strong> minus <strong className="tabular">{clock(worst.prev_shift_end)}</strong> the night before is{" "}
+                      <strong className={check.allowed ? "text-legal" : "text-refuse"}>{hours(worst.rest_hours)}</strong> of rest. The rule is {hours(check.rule)}.
+                    </p>
+                  </>
+                ) : (
+                  <p className="mt-3">No shift sits close enough to matter.</p>
+                )}
+                <div className="mt-auto flex flex-wrap gap-2 pt-4">
+                  <Button variant="primary" onClick={copy} data-testid="copy-refusal">
+                    {copied === "copied" ? (
+                      <>
+                        <CheckIcon /> Copied
+                      </>
+                    ) : copied === "failed" ? (
+                      "Copy failed"
+                    ) : check.allowed ? (
+                      "Copy result"
+                    ) : (
+                      "Copy refusal"
+                    )}
+                  </Button>
+                  <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying} busyLabel="Checking rest...">
+                    Try this swap for real
+                  </Button>
+                  <Button variant="secondary" onClick={props.onShowSql}>
+                    Show the SQL
+                  </Button>
+                </div>
+                <p className="sr-only" aria-live="polite">
+                  {copied === "copied" ? "Copied to the clipboard." : ""}
+                </p>
+                <NoticeLine notice={props.notice} />
+              </article>
             </div>
-            <NoticeLine notice={props.notice} />
-          </article>
+          </div>
+
+          {worst && (
+            <div className="mt-2">
+              <Timeline
+                prevStart={prevStart}
+                prevEnd={worst.prev_shift_end}
+                nextStart={worst.next_shift_start}
+                nextEnd={nextEnd}
+                prevLabel={(worst.prev_label ?? "Shift") + " " + clock(prevShift?.starts_at ?? worst.prev_shift_end) + " to " + clock(worst.prev_shift_end)}
+                nextLabel={(worst.next_label ?? "Shift") + " " + clock(worst.next_shift_start) + " to " + clock(nextShift?.ends_at ?? worst.next_shift_start)}
+                rest={worst.rest_hours}
+                rule={check.rule}
+                allowed={check.allowed}
+                name={worst.worker_name}
+              />
+            </div>
+          )}
+          <div className="mt-2">
+            <RuleControl {...props} />
+          </div>
         </div>
       )}
 
-      <RuleControl {...props} />
+      {!(hero && check) && <RuleControl {...props} />}
     </section>
   );
 }
 
-function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
-  if (deploy?.isSandbox) {
-    return (
-      <div className="rounded-2xl border-2 border-warn bg-warn-soft p-4">
-        <p className="font-bold">You're in a separate database branch. The live site is not affected.</p>
-        <p className="mt-1 text-sm">Delete shifts, change the rule, run the race. Reset sandbox puts everything back.</p>
-        <a href="#sandbox" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-semibold text-accent-ink">
-          Go to the sandbox controls
-        </a>
-      </div>
-    );
-  }
+function SandboxBanner() {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <p className="font-bold">Think the check is wrong? Try to break it.</p>
-      <p className="mt-1 text-sm text-muted">A copy of this site on its own Netlify Database branch. Delete shifts, race two swaps, then reset.</p>
-      {BREAK_URL ? (
-        <a href={BREAK_URL} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 font-semibold text-accent-ink" rel="noopener">
+    <div className="rounded-[20px] border-2 border-warn bg-warn-soft p-4" data-testid="sandbox-banner">
+      <p className="font-bold">You're in a separate database branch. The live site is not affected.</p>
+      <p className="mt-1 text-sm">Delete shifts, change the rule, run the race. Reset sandbox puts everything back.</p>
+      <a href="#sandbox" className="nx-press mt-3 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 font-semibold text-accent-ink">
+        Go to the sandbox controls
+      </a>
+    </div>
+  );
+}
+
+function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <a
+          href={BREAK_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="break-it"
+          className="nx-press inline-flex min-h-12 items-center gap-2 rounded-xl bg-ink px-5 text-base font-semibold text-bg"
+        >
           Try to break it
           <span aria-hidden="true">→</span>
+          <span className="sr-only"> (opens the sandbox in a new tab)</span>
         </a>
-      ) : (
-        <span className="mt-3 inline-flex min-h-11 cursor-not-allowed items-center rounded-lg border border-line-strong bg-surface-2 px-4 font-semibold text-muted" aria-disabled="true">
-          Try to break it: Sandbox link coming soon
-        </span>
-      )}
+        <a href="#finder" className="nx-press inline-flex min-h-12 items-center rounded-xl border border-line-strong bg-surface px-5 text-base font-semibold text-ink hover:bg-surface-2">
+          Find me a legal swap
+        </a>
+      </div>
+      <p className="text-sm text-muted">
+        <strong className="font-semibold text-ink">Think the check is wrong?</strong> A copy of this site on its own Netlify Database branch. Delete shifts, race two swaps, then reset.
+      </p>
+      {deploy?.isSandbox && <p className="text-sm text-muted">This review build also runs on its own database branch, so the live site is safe here too.</p>}
     </div>
   );
 }
@@ -169,7 +396,7 @@ function RuleControl(props: {
   const { rule } = props;
   const commit = (v: number) => props.onRuleCommit(v);
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
+    <div className="rounded-[20px] border border-line bg-bg p-4 sm:p-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <div className="min-w-[220px] flex-1">
           <label htmlFor="rule-range" className="text-sm font-semibold">
@@ -186,6 +413,7 @@ function RuleControl(props: {
             onPointerUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
             onKeyUp={(e) => commit(Number((e.target as HTMLInputElement).value))}
             className="mt-2 h-11 w-full"
+            aria-label="Minimum rest between shifts, in hours"
             aria-describedby="rule-help"
           />
         </div>
@@ -197,6 +425,7 @@ function RuleControl(props: {
             <input
               id="rule-number"
               type="number"
+              aria-label="Rest hours"
               inputMode="decimal"
               min={0}
               max={24}
@@ -214,7 +443,7 @@ function RuleControl(props: {
             <span className="text-sm text-muted">hours</span>
           </div>
         </div>
-        <p className="flex min-h-11 items-center gap-2 text-sm font-semibold" aria-live="polite">
+        <p className="flex min-h-11 basis-full items-center gap-2 text-sm font-semibold" aria-live="polite">
           {props.checking ? (
             <span className="text-muted">Re-running the SQL check...</span>
           ) : props.check ? (
@@ -265,9 +494,11 @@ function Timeline(p: {
 }) {
   const box = useRef<HTMLElement>(null);
   const [W, setW] = useState(720);
-  useEffect(() => {
+  // Measure before the first paint so the chart never changes height after it shows (no layout shift).
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    setW(Math.max(280, Math.round(el.clientWidth - 2)));
     // Re-measure only when the box changes size (rotation, resize). No timers.
     const ro = new ResizeObserver(() => setW(Math.max(280, Math.round(el.clientWidth - 2))));
     ro.observe(el);
@@ -299,7 +530,7 @@ function Timeline(p: {
   const axisY = Hgt - 28;
   const fs = 13;
   return (
-    <figure ref={box} className="rounded-2xl border border-line bg-surface p-3 sm:p-4">
+    <figure ref={box} className="rounded-[20px] border border-line bg-bg p-3 sm:p-4">
       <svg
         viewBox={`0 0 ${W} ${Hgt}`}
         width="100%"
