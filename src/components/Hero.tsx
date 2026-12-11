@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { CheckResult, DeployInfo, Hero as HeroData, PlainCheck, Shift } from "../types";
+import type { CheckResult, DeployInfo, Hero as HeroData, PlainCheck, Shift, TopLegal } from "../types";
 import { clock, day, dayKey, hours } from "../format";
 import { NoxLogo } from "./NoxLogo";
 import { RestDial } from "./RestDial";
@@ -81,26 +81,30 @@ function ClockFace({ from, to }: { from: number; to: number }) {
   );
 }
 
-const SENTENCE = /^No\. (.+?) would close at (\d{2}:\d{2}) and open at (\d{2}:\d{2}): (.+?) rest, rule is (.+?)\.$/;
+const SENTENCE = /^(No|Allowed)\. (.+?) would (close|finish) at (\d{2}:\d{2}) and (open|start) at (\d{2}:\d{2}): (.+?) rest, rule is (.+?)\.$/;
 
-/** The server's refusal sentence, rendered with its numbers as objects. The text content stays word for word. */
+/** The rule presets on the dial: UK and EU 11 hours, then the shorter rests some contracts and countries allow. */
+export const RULE_PRESETS = [11, 10, 8] as const;
+
+/** The server's answer sentence, refused or allowed, rendered with its numbers as objects. The text content stays word for word. */
 function Headline({ check }: { check: CheckResult }) {
   const m = check.message.match(SENTENCE);
   const w = check.worst;
   if (!m || !w) return <>{check.message}</>;
-  const [, name, close, open, rest, rule] = m;
+  const [, head, name, finishWord, close, startWord, open, rest, rule] = m;
+  const ok = head === "Allowed";
   return (
     <>
-      <span className="text-refuse">No.</span> <Chip>
+      <span className={ok ? "text-legal" : "text-refuse"}>{head}.</span> <Chip>
         <span aria-hidden="true" data-initial={name.slice(0, 1)} className="nx-initial inline-flex h-[1.1em] w-[1.1em] items-center justify-center rounded-full bg-accent text-[0.55em] text-accent-ink" />
         {name}
       </Chip>{" "}
-      would close at{" "}
+      would {finishWord} at{" "}
       <Chip>
         <NoxLogo className="h-[0.8em] w-[0.8em] shrink-0 text-accent" />
         <span>{close}</span>
       </Chip>{" "}
-      and open at{" "}
+      and {startWord} at{" "}
       <span className="whitespace-nowrap">
         <Chip>
           <ClockFace from={hourOf(w.prev_shift_end)} to={hourOf(w.next_shift_start)} />
@@ -108,8 +112,8 @@ function Headline({ check }: { check: CheckResult }) {
         </Chip>
         :
       </span>{" "}
-      <Chip tone="refuse" className="nx-stamp [animation-delay:1100ms]">
-        <CrossIcon className="h-[0.6em] w-[0.6em]" />
+      <Chip tone={ok ? "legal" : "refuse"} className="nx-stamp [animation-delay:1100ms]">
+        {ok ? <CheckIcon className="h-[0.6em] w-[0.6em]" /> : <CrossIcon className="h-[0.6em] w-[0.6em]" />}
         {rest}
       </Chip>{" "}
       rest, rule is <Chip>{rule}</Chip>.
@@ -136,16 +140,26 @@ export function Hero(props: {
   onShowSql: () => void;
   onSaveRule: () => void;
   savingRule: boolean;
+  topLegal: TopLegal | null;
+  onTryTopLegal: () => void;
+  tryingTop: boolean;
+  onPreset: (v: number) => void;
 }) {
-  const { hero, check, deploy, plain } = props;
+  const { hero, check, deploy, plain, topLegal } = props;
   const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  const copyTimer = useRef<number | undefined>(undefined);
   const copy = async () => {
     if (!check) return;
+    // The label flips to "Copied" on the click itself, so sighted users see it at once (the live region tells screen readers).
+    setCopied("copied");
+    clearTimeout(copyTimer.current);
     const ok = await copyText(shareText(check));
-    setCopied(ok ? "copied" : "failed");
-    // Only resets a label. No request is made.
-    setTimeout(() => setCopied("idle"), 2500);
+    if (!ok) setCopied("failed");
+    // Only resets a label after 2 seconds. No request is made.
+    copyTimer.current = window.setTimeout(() => setCopied("idle"), 2000);
   };
+  const suggest = !!(check && !check.allowed && topLegal && hero && topLegal.shiftId === hero.shift_id);
+  const firstName = topLegal?.workerName ?? "";
   const worst = check?.worst ?? null;
   const prevShift = worst ? props.shifts.find((s) => s.id === worst.prev_shift_id) : undefined;
   const nextShift = worst ? props.shifts.find((s) => s.id === worst.next_shift_id) : undefined;
@@ -179,22 +193,22 @@ export function Hero(props: {
       </div>
 
       {hero && check && (
-        <div className="nx-window rounded-[28px] border border-line-strong bg-surface p-2 sm:p-3" data-testid="swap-window">
+        <div className="nx-window mt-[104px] rounded-[28px] border border-line-strong bg-surface p-2 sm:mt-0 sm:p-3" data-testid="swap-window">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-2 pt-1 pb-3 sm:px-3">
             <p className="flex min-w-0 items-center gap-2 text-sm font-semibold">
               <NoxLogo className="h-5 w-5 shrink-0 text-accent" />
               <span>Swap check</span>
               {worst && (
-                <span className="truncate font-mono text-xs font-normal text-muted">
+                <span className="hidden truncate font-mono text-xs font-normal text-muted sm:inline">
                   {day(worst.prev_shift_end)} into {day(worst.next_shift_start)}
                 </span>
               )}
             </p>
-            <p className="font-mono text-xs text-muted">nox_check_swap on Netlify Database</p>
+            <p className="hidden font-mono text-xs text-muted sm:block">nox_check_swap on Netlify Database</p>
           </div>
 
           <div className="grid gap-2 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] [&>*]:min-w-0">
-            <div className="flex items-center justify-center rounded-[20px] border border-line bg-bg p-4">
+            <div className="flex flex-col items-center justify-center gap-3 rounded-[20px] border border-line bg-bg p-4">
               {worst ? (
                 <RestDial
                   key={replay}
@@ -210,6 +224,7 @@ export function Hero(props: {
               ) : (
                 <p className="py-16 text-center text-muted">No shift sits close enough to matter.</p>
               )}
+              <RulePresets value={props.rule} checking={props.checking} onPick={props.onPreset} />
             </div>
 
             <div className="grid grid-cols-1 gap-2 md:grid-cols-2 [&>*]:min-w-0">
@@ -252,7 +267,7 @@ export function Hero(props: {
               </article>
 
               <article
-                className={"flex flex-col rounded-[20px] border-2 p-4 sm:p-5 " + (check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft")}
+                className={"flex flex-col rounded-[20px] border-2 p-4 sm:p-5 xl:pr-14 " + (check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft")}
                 aria-labelledby="nox-title"
                 data-testid="nox-card"
               >
@@ -286,6 +301,13 @@ export function Hero(props: {
                 ) : (
                   <p className="mt-3">No shift sits close enough to matter.</p>
                 )}
+                {suggest && topLegal && (
+                  <p className="mt-3 rounded-xl border border-legal bg-surface px-3 py-2 text-[15px]" data-testid="top-legal">
+                    <span className="font-semibold text-legal">No, but this one works.</span> Next best legal swap:{" "}
+                    <strong>{firstName}</strong> can take it
+                    {topLegal.shortestRestHours === null ? " (no shift close by)" : " (" + hours(topLegal.shortestRestHours) + " rest)"}.
+                  </p>
+                )}
                 <div className="mt-auto flex flex-wrap gap-2 pt-4">
                   <Button variant="primary" onClick={copy} data-testid="copy-refusal">
                     {copied === "copied" ? (
@@ -300,6 +322,11 @@ export function Hero(props: {
                       "Copy refusal"
                     )}
                   </Button>
+                  {suggest && (
+                    <Button variant="secondary" onClick={props.onTryTopLegal} busy={props.tryingTop} busyLabel="Checking rest..." data-testid="try-top-legal">
+                      <CheckIcon /> {deploy?.isProduction ? "Try " + firstName + "'s swap" : "Swap with " + firstName + " instead"}
+                    </Button>
+                  )}
                   <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying} busyLabel="Checking rest...">
                     Try this swap for real
                   </Button>
@@ -342,6 +369,32 @@ export function Hero(props: {
   );
 }
 
+/** 11h / 10h / 8h on the dial. A what-if: it re-runs the read-only check, it never saves the rule. */
+function RulePresets({ value, checking, onPick }: { value: number; checking: boolean; onPick: (v: number) => void }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      <div role="group" aria-label="Rest rule presets" className="inline-flex rounded-xl border border-line-strong bg-surface p-1" data-testid="rule-presets">
+        {RULE_PRESETS.map((v) => {
+          const on = value === v;
+          return (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={on}
+              aria-label={"Check at " + v + " hours' rest"}
+              onClick={() => onPick(v)}
+              className={"nx-press min-h-11 min-w-14 rounded-lg px-3 font-mono text-sm font-semibold " + (on ? "bg-ink text-bg" : "text-ink hover:bg-surface-2")}
+            >
+              {v}h
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-center text-xs text-muted">{checking ? "Re-running the SQL check..." : "Rule presets: 11h UK and EU, 10h, 8h"}</p>
+    </div>
+  );
+}
+
 function SandboxBanner() {
   return (
     <div className="rounded-[20px] border-2 border-warn bg-warn-soft p-4" data-testid="sandbox-banner">
@@ -355,9 +408,11 @@ function SandboxBanner() {
 }
 
 function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
+  // On a phone the two buttons stack, left aligned, with the notes above them, so the bottom right corner of the
+  // first screen (where Netlify's fixed badge sits) only ever holds empty space, never the refusal or the dial.
   return (
     <div className="grid gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <a
           href={BREAK_URL}
           target="_blank"
@@ -370,13 +425,13 @@ function BreakIt({ deploy }: { deploy: DeployInfo | null }) {
           <span className="sr-only"> (opens the sandbox in a new tab)</span>
         </a>
         <a href="#finder" className="nx-press inline-flex min-h-12 items-center rounded-xl border border-line-strong bg-surface px-5 text-base font-semibold text-ink hover:bg-surface-2">
-          Find me a legal swap
+          Find a legal swap
         </a>
       </div>
-      <p className="text-sm text-muted">
+      <p className="order-first text-sm text-muted sm:order-none">
         <strong className="font-semibold text-ink">Think the check is wrong?</strong> A copy of this site on its own Netlify Database branch. Delete shifts, race two swaps, then reset.
       </p>
-      {deploy?.isSandbox && <p className="text-sm text-muted">This review build also runs on its own database branch, so the live site is safe here too.</p>}
+      {deploy?.isSandbox && <p className="order-first text-sm text-muted sm:order-none">This review build also runs on its own database branch, so the live site is safe here too.</p>}
     </div>
   );
 }
