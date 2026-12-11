@@ -10,3 +10,5 @@ schedule on https://nox-guard.netlify.app.
 
 Do not merge this pull request. Merging or closing it would remove the
 persistent preview that judging uses.
+
+This branch stays open so the isolated judging tests keep their Deploy Preview.
