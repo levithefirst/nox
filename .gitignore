@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+.netlify/
+*.log
+coverage/
+test-results/

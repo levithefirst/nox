@@ -1,0 +1,39 @@
+{
+  "name": "nox",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "lint:copy": "node scripts/check-copy.mjs",
+    "lint:polling": "node scripts/check-no-polling.mjs",
+    "lint:deps": "node scripts/check-pinned-deps.mjs",
+    "lint": "npm run lint:copy && npm run lint:polling && npm run lint:deps",
+    "seed:generate": "node scripts/generate-seed.mjs",
+    "proof-line": "node scripts/proof-line-count.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@netlify/database": "2.0.4",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@netlify/functions": "7.0.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
