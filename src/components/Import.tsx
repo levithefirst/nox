@@ -175,7 +175,7 @@ export function Import({ deploy, onSql, onSaved }: { deploy: DeployInfo | null; 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <label className="inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line-strong bg-surface px-4 text-sm font-semibold hover:bg-surface-2 focus-within:outline-2 focus-within:outline-focus">
           {busy === "file" ? "Reading your photo..." : "Upload your own photo"}
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" onChange={(e) => tryFile(e.target.files?.[0])} disabled={busy !== null} />
+          <input ref={fileRef} type="file" aria-label="Upload your own photo of a paper schedule" accept="image/png,image/jpeg,image/webp" capture="environment" className="sr-only" onChange={(e) => tryFile(e.target.files?.[0])} disabled={busy !== null} />
         </label>
         <Button
           variant="quiet"
