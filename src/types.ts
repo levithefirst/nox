@@ -92,6 +92,16 @@ export interface Hero {
   ends_at: string;
   check: CheckResult;
   plain: PlainCheck;
+  topLegal: TopLegal | null;
+}
+
+/** The next best legal swap for the hero shift, from the same SQL as the finder. */
+export interface TopLegal {
+  shiftId: number;
+  workerId: number;
+  workerName: string;
+  shortestRestHours: number | null;
+  rule: number;
 }
 
 export interface Board {

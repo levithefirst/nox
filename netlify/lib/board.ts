@@ -57,6 +57,24 @@ export interface Hero {
   ends_at: string;
   check: CheckResult;
   plain: PlainCheck;
+  /** The best coworker who could take the hero shift instead, from the same SQL as the legal swap finder. */
+  topLegal: TopLegal | null;
+}
+
+/** "No, but this one works": the first row FINDER_SQL returns (most rest for the taker, then name). */
+export interface TopLegal {
+  shiftId: number;
+  workerId: number;
+  workerName: string;
+  shortestRestHours: number | null;
+  rule: number;
+}
+
+export async function topLegalSwap(db: Queryable, shiftId: number, rule: number): Promise<TopLegal | null> {
+  const { options } = await findLegalSwaps(db, shiftId, rule);
+  const o = options[0];
+  if (!o) return null;
+  return { shiftId, workerId: o.worker_id, workerName: o.name, shortestRestHours: o.taker_min_rest, rule };
 }
 
 export async function findHero(db: Queryable, rule: number): Promise<Hero | null> {
@@ -71,7 +89,7 @@ export async function findHero(db: Queryable, rule: number): Promise<Hero | null
   const h = rows[0];
   if (!h || h.giver_id === h.taker_id) return null;
   const moves = movesFor(h.id, h.giver_id, h.taker_id);
-  const [check, plain] = await Promise.all([runCheck(db, moves, rule), runPlainCheck(db, moves)]);
+  const [check, plain, topLegal] = await Promise.all([runCheck(db, moves, rule), runPlainCheck(db, moves), topLegalSwap(db, h.id, rule)]);
   return {
     shift_id: h.id,
     giver: { id: h.giver_id, name: h.giver_name },
@@ -80,6 +98,7 @@ export async function findHero(db: Queryable, rule: number): Promise<Hero | null
     ends_at: new Date(h.ends_at).toISOString(),
     check,
     plain,
+    topLegal,
   };
 }
 
