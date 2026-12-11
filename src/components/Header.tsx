@@ -4,10 +4,10 @@ import { NoxLogo } from "./NoxLogo";
 
 function contextLabel(d: DeployInfo | null): { text: string; detail: string | null } {
   if (!d) return { text: "Connecting", detail: null };
-  if (d.isProduction) return { text: "Live site", detail: null };
-  if (d.context === "deploy-preview") return { text: "Sandbox: deploy preview", detail: d.database };
-  if (d.context === "branch-deploy") return { text: "Sandbox: branch deploy", detail: d.branch ? `${d.branch} · ${d.database}` : d.database };
-  return { text: `Local: ${d.context}`, detail: d.database };
+  if (d.isProduction) return { text: "Live site", detail: "DB branch: production" };
+  if (d.context === "deploy-preview") return { text: "Sandbox: deploy preview", detail: `DB branch: ${d.branch ?? d.database}` };
+  if (d.context === "branch-deploy") return { text: "Sandbox: branch deploy", detail: `DB branch: ${d.branch ?? d.database}` };
+  return { text: `Local: ${d.context}`, detail: `DB: ${d.database}` };
 }
 
 export function Header({ deploy }: { deploy: DeployInfo | null }) {
@@ -28,15 +28,20 @@ export function Header({ deploy }: { deploy: DeployInfo | null }) {
           <span>Nox</span>
         </a>
         <span
-          className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-xs font-semibold ${
+          className={`inline-flex min-w-0 items-center gap-1.5 rounded-2xl border px-2.5 py-1 text-xs font-semibold sm:rounded-full ${
             deploy?.isProduction ? "border-line-strong text-ink" : "border-warn bg-warn-soft text-ink"
           }`}
-          title={label.detail ? `Database: ${label.detail}` : undefined}
+          title={deploy ? `Database endpoint: ${deploy.database}` : undefined}
         >
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${deploy?.isProduction ? "bg-legal" : "bg-warn"}`} />
-          <span className="truncate">
-            {label.text}
-            {label.detail && <span className="hidden font-normal text-muted sm:inline"> · db {label.detail}</span>}
+          <span className="flex min-w-0 flex-col leading-tight sm:flex-row sm:gap-1">
+            <span className="truncate">{label.text}</span>
+            {label.detail && (
+              <span className="truncate font-normal text-muted" data-testid="db-branch">
+                <span className="hidden sm:inline">· </span>
+                {label.detail}
+              </span>
+            )}
           </span>
         </span>
         <div className="ml-auto flex items-center gap-1">

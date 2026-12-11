@@ -66,7 +66,7 @@ export function Finder(props: {
 
   return (
     <div>
-      <Button variant="primary" onClick={find} busy={busy}>
+      <Button variant="primary" onClick={find} busy={busy} busyLabel="Searching...">
         {props.title}
       </Button>
       <NoticeLine notice={notice} />
@@ -95,7 +95,7 @@ export function Finder(props: {
                         {o.giver_min_rest !== null && ` · ${props.giverName}: ${hours(o.giver_min_rest)}`}
                       </p>
                     </div>
-                    <Button variant="secondary" onClick={() => swap(o)} busy={swapping === o.worker_id} disabled={swapping !== null}>
+                    <Button variant="secondary" onClick={() => swap(o)} busy={swapping === o.worker_id} busyLabel="Checking rest..." disabled={swapping !== null}>
                       Swap
                       <span className="sr-only"> with {o.name}</span>
                     </Button>

@@ -11,11 +11,18 @@ const variants: Record<Variant, string> = {
   danger: "border border-refuse bg-surface text-refuse hover:bg-refuse-soft",
 };
 
-export function Button({ variant = "secondary", busy, children, className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
+export function Button({
+  variant = "secondary",
+  busy,
+  busyLabel,
+  children,
+  className = "",
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean; busyLabel?: ReactNode }) {
   return (
     <button {...rest} className={`${base} ${variants[variant]} ${className}`} aria-busy={busy || undefined} disabled={rest.disabled || busy}>
       {busy && <Spinner />}
-      {children}
+      {busy && busyLabel ? busyLabel : children}
     </button>
   );
 }
