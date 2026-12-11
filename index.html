@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#F4F6F9" />
+    <title>Nox: a shift swap guard for your 11 hours' rest</title>
+    <meta name="description" content="Swap a shift from your phone. Nox says no if either of you would get under 11 hours' rest, shows both shift times, and finds you a legal swap tonight." />
+    <meta property="og:title" content="Nox: a shift swap guard" />
+    <meta property="og:description" content="Close at 23:00, open at 07:00: 8 hours' rest. Nox refuses that swap and finds you a legal one." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      (function () {
+        var t = localStorage.getItem("nox-theme");
+        if (t !== "light" && t !== "dark") {
+          t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.setAttribute("data-theme", t);
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "dark" ? "#0B1020" : "#F4F6F9");
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Nox needs JavaScript to load the schedule.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

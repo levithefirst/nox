@@ -1,0 +1,169 @@
+@import "tailwindcss";
+
+/* Light theme is the default token set */
+@theme {
+  --color-nox-bg: #F4F6F9;
+  --color-nox-surface: #FFFFFF;
+  --color-nox-surface-2: #E9EDF3;
+  --color-nox-ink: #0E1624;
+  --color-nox-muted: #47566B;
+  --color-nox-line: #D3DAE4;
+  --color-nox-line-strong: #7A8799;
+  --color-nox-accent: #2447B8;
+  --color-nox-accent-ink: #FFFFFF;
+  --color-nox-accent-soft: #E3E9FA;
+  --color-nox-refuse: #B4232C;
+  --color-nox-refuse-ink: #FFFFFF;
+  --color-nox-refuse-soft: #FBE4E6;
+  --color-nox-legal: #15693F;
+  --color-nox-legal-ink: #FFFFFF;
+  --color-nox-legal-soft: #DDF1E6;
+  --color-nox-warn: #8A5200;
+  --color-nox-warn-soft: #FBEFD8;
+  --color-nox-code-bg: #0F1726;
+  --color-nox-code-ink: #E3E9F2;
+  --color-nox-code-kw: #8FB8FF;
+  --color-nox-code-str: #F2C27A;
+  --color-nox-code-muted: #9AA8BC;
+  --color-nox-band: #0F1726;
+  --color-nox-band-ink: #F4F6F9;
+  --color-nox-focus: #2447B8;
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Runtime variables, switched by data-theme on <html> */
+:root,
+[data-theme="light"] {
+  --nox-bg: #F4F6F9;
+  --nox-surface: #FFFFFF;
+  --nox-surface-2: #E9EDF3;
+  --nox-ink: #0E1624;
+  --nox-muted: #47566B;
+  --nox-line: #D3DAE4;
+  --nox-line-strong: #7A8799;
+  --nox-accent: #2447B8;
+  --nox-accent-ink: #FFFFFF;
+  --nox-accent-soft: #E3E9FA;
+  --nox-refuse: #B4232C;
+  --nox-refuse-ink: #FFFFFF;
+  --nox-refuse-soft: #FBE4E6;
+  --nox-legal: #15693F;
+  --nox-legal-ink: #FFFFFF;
+  --nox-legal-soft: #DDF1E6;
+  --nox-warn: #8A5200;
+  --nox-warn-soft: #FBEFD8;
+  --nox-code-bg: #0F1726;
+  --nox-code-ink: #E3E9F2;
+  --nox-code-kw: #8FB8FF;
+  --nox-code-str: #F2C27A;
+  --nox-code-muted: #9AA8BC;
+  --nox-band: #0F1726;
+  --nox-band-ink: #F4F6F9;
+  --nox-focus: #2447B8;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --nox-bg: #0B1020;
+  --nox-surface: #131A2C;
+  --nox-surface-2: #1C2540;
+  --nox-ink: #EDEFF5;
+  --nox-muted: #A9B3C7;
+  --nox-line: #2A3552;
+  --nox-line-strong: #647296;
+  --nox-accent: #8FB0FF;
+  --nox-accent-ink: #0B1020;
+  --nox-accent-soft: #1B2A52;
+  --nox-refuse: #FF8A8F;
+  --nox-refuse-ink: #0B1020;
+  --nox-refuse-soft: #3A1A22;
+  --nox-legal: #5FD49A;
+  --nox-legal-ink: #0B1020;
+  --nox-legal-soft: #12301F;
+  --nox-warn: #F2BE5C;
+  --nox-warn-soft: #33280F;
+  --nox-code-bg: #070B15;
+  --nox-code-ink: #E3E9F2;
+  --nox-code-kw: #8FB8FF;
+  --nox-code-str: #F2C27A;
+  --nox-code-muted: #9AA8BC;
+  --nox-band: #1C2540;
+  --nox-band-ink: #EDEFF5;
+  --nox-focus: #8FB0FF;
+  color-scheme: dark;
+}
+
+/* Map Tailwind utilities to the switching variables */
+@theme inline {
+  --color-bg: var(--nox-bg);
+  --color-surface: var(--nox-surface);
+  --color-surface-2: var(--nox-surface-2);
+  --color-ink: var(--nox-ink);
+  --color-muted: var(--nox-muted);
+  --color-line: var(--nox-line);
+  --color-line-strong: var(--nox-line-strong);
+  --color-accent: var(--nox-accent);
+  --color-accent-ink: var(--nox-accent-ink);
+  --color-accent-soft: var(--nox-accent-soft);
+  --color-refuse: var(--nox-refuse);
+  --color-refuse-ink: var(--nox-refuse-ink);
+  --color-refuse-soft: var(--nox-refuse-soft);
+  --color-legal: var(--nox-legal);
+  --color-legal-ink: var(--nox-legal-ink);
+  --color-legal-soft: var(--nox-legal-soft);
+  --color-warn: var(--nox-warn);
+  --color-warn-soft: var(--nox-warn-soft);
+  --color-code-bg: var(--nox-code-bg);
+  --color-code-ink: var(--nox-code-ink);
+  --color-band: var(--nox-band);
+  --color-band-ink: var(--nox-band-ink);
+}
+
+body { background: var(--nox-bg); color: var(--nox-ink); }
+:focus-visible { outline: 2px solid var(--nox-focus); outline-offset: 2px; }
+
+/* Fade colours only, never layout */
+* { transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
+@media (prefers-reduced-motion: reduce) { * { transition: none; } }
+
+/* ---- Nox additions below the verified token block ---- */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations"),
+       url("../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@theme inline {
+  --color-code-kw: var(--nox-code-kw);
+  --color-code-str: var(--nox-code-str);
+  --color-code-muted: var(--nox-code-muted);
+  --color-focus: var(--nox-focus);
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { font-family: var(--font-sans); font-feature-settings: "cv11", "tnum"; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Refused heatmap cells carry a stripe pattern so colour is never the only signal */
+.cell-refused {
+  background-image: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--nox-refuse) 22%, transparent) 5px 7px);
+}
+.cell-warn { text-decoration: underline dotted; text-underline-offset: 3px; }
+
+input[type="range"] { accent-color: var(--nox-accent); }
+
+.sr-only-focusable:not(:focus) {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
