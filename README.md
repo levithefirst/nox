@@ -1,13 +1,19 @@
 # Nox: swap a shift from your phone, and it says no if either of you would get under 11 hours' rest  
 Close at 23:00, open at 07:00: 8 hours' rest. Nox refuses that swap, shows both shift times, and finds you a legal swap tonight.  
 **Try it in 90 seconds (no login):** 0 to 20s: read the refusal on the first screen. 20 to 45s: compare it with the plain swap app that approves the same swap, then move the rest-hours rule from 11 to 8 and watch it flip. 45 to 70s: tap "Find me a legal swap tonight". 70 to 90s: open "Try to break it", break the schedule, and press Reset.  
-**Proof Line:** Seeded demo data: a 30-day schedule, 12 people, 40 swap requests, 14 refused for breaking the 11-hour rest rule, each showing both shift times so you can re-check it by subtracting. Live refusals from real visits are counted separately on the site: [count] as of [date].  
+**Proof Line:** Seeded demo data: a 30-day schedule, 12 people, 40 swap requests, 14 refused for breaking the 11-hour rest rule, each showing both shift times so you can re-check it by subtracting. Live refusals from real visits are counted separately on the site. Measured: 14 of 40 seeded swaps refused as of Dec 11, 2026 (re-run it with `npm run proof-line`, output in [docs/proof-line.md](docs/proof-line.md)).  
 **Why Netlify?** Every swap is checked and written in one Netlify Database transaction, and "Try to break it" is a deploy preview with its own Netlify Database branch, so judges can break the data while the real site stays safe. Netlify AI Gateway reads a photo of a paper schedule, and you confirm the rows before anything is saved.  
 **What we do not claim:** Nox is not legal advice, and 11 hours is not the rule everywhere, so the rule is editable and shows its source. The demo schedule and its refusals are seeded. The photo import only proposes rows.  
-Try it: [Try it] · Break it safely: [Try to break it] · 60-second demo: [Demo] · Code: [Code]  
+Try it: [nox-guard.netlify.app](https://nox-guard.netlify.app) · Break it safely: [deploy-preview-1--nox-guard.netlify.app](https://deploy-preview-1--nox-guard.netlify.app) · 60-second demo: Demo video (recording before Dec 15) · Code: [github.com/levithefirst/nox](https://github.com/levithefirst/nox) (private until launch)  
 Built by levithefirst for Netlify Unwrapped, Week 2 (Work tools). Judges: Matt Biilmann and Wade Wegner.  
 The first screen makes no AI call, so it loads fast and costs almost nothing in credits.  
 Core primitive: Netlify Database (rest check, transactions, preview branches). Second primitive: Netlify AI Gateway (cached photo import).
+
+| Desktop (1440 px) | Phone (390 px) |
+|---|---|
+| ![Nox on desktop: the refusal, the plain swap app that approves it, and the Netlify at work strip](docs/screenshots/nox-desktop.png) | ![Nox on a phone: the refusal and the database branch label](docs/screenshots/nox-mobile.png) |
+
+**On screen, all from one `GET /api/board`:** the refusal, a "Plain swap app" card whose answer is a real overlap-only SQL query (it approves the same swap), a "Copy refusal" button, and a "Netlify at work" strip with the deploy context, the database branch, swaps checked in SQL, refusals stored, and AI Gateway live calls next to cache hits.
 
 ## How it works
 
@@ -77,7 +83,7 @@ How the code knows where it is: every function reads Netlify's deploy context (`
 
 **Reset sandbox** calls `nox_reset_demo()`, the same function the seed migration calls. It restores the seeded schedule, the 40 seeded swaps and their refusals, and the 11-hour rule in the current database branch only. It refuses to run when the context is `production`.
 
-The button's link comes from the build-time variable `NOX_BREAK_URL`. Without it, the button shows "Sandbox link coming soon" and is disabled.
+The button's link comes from the build-time variable `NOX_BREAK_URL` (set in Netlify to https://deploy-preview-1--nox-guard.netlify.app). Without it, the button falls back to that same URL, so it works in local dev too. On the sandbox itself the card says you are already in it.
 
 ## Photo import, with a confirm step and guardrails
 
@@ -139,6 +145,13 @@ The tests apply every migration to an empty database, exactly as a deploy does, 
 ## The Proof Line, measured
 
 The 40 seeded swap requests go through `nox_check_swap` in order inside `nox_reset_demo()`; the ones that pass are applied before the next is checked. 14 are refused. The command and its full output are in [`docs/proof-line.md`](docs/proof-line.md). On the site, the seeded figure and the live figure are shown apart: "Seeded demo: 40 swap requests, 14 refused" and "Live refusals on this site", which counts only refusals with `source = 'live'`, read from Postgres on page load.
+
+## What's next
+
+- Rest-rule presets with their sources, so a team outside the UK picks its rule in one tap.
+- A shareable offer link that opens on a pre-checked swap for one coworker.
+- A rest report download for a manager to audit the whole schedule.
+- A 60-second demo video, recorded on the live site before Dec 15.
 
 ## What we do not claim
 

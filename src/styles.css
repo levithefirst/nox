@@ -167,3 +167,47 @@ input[type="range"] { accent-color: var(--nox-accent); }
 .sr-only-focusable:not(:focus) {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
+
+
+/* ---- ui-redesign: display face, motion tokens and the set-piece ---- */
+@font-face {
+  font-family: "Cal Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/cal-sans-latin-400.woff2") format("woff2");
+}
+@theme {
+  --font-display: "Cal Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+:root {
+  --nx-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --nx-ease-ui: cubic-bezier(0.65, 0, 0.35, 1);
+}
+.font-display { font-family: var(--font-display); font-weight: 400; font-synthesis: none; letter-spacing: -0.015em; word-spacing: 0.08em; font-feature-settings: normal; }
+.nx-initial::before { content: attr(data-initial); }
+h1, h2 { text-wrap: balance; }
+
+@keyframes nx-tick { from { opacity: 0.15; } to { opacity: 1; } }
+.nx-tick-on { opacity: 0.15; animation: nx-tick 260ms var(--nx-ease-out) forwards; }
+@keyframes nx-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.nx-rise { animation: nx-rise 700ms var(--nx-ease-out) both; }
+@keyframes nx-stamp {
+  0% { opacity: 0; transform: scale(1.18) rotate(-5deg); }
+  60% { opacity: 1; transform: scale(0.97) rotate(0deg); }
+  100% { opacity: 1; transform: none; }
+}
+.nx-stamp { animation: nx-stamp 560ms var(--nx-ease-out) both; }
+@keyframes nx-hand { from { transform: rotate(var(--from)); } to { transform: rotate(var(--to)); } }
+.nx-hand { transform-box: view-box; transform-origin: 16px 16px; transform: rotate(var(--to)); animation: nx-hand 1100ms var(--nx-ease-out) 150ms both; }
+.nx-chip { display: inline-flex; transition: transform 200ms var(--nx-ease-ui), background-color 180ms ease, color 180ms ease, border-color 180ms ease; }
+.nx-chip:hover { transform: translateY(-2px); }
+.nx-press { transition: transform 160ms var(--nx-ease-ui), background-color 180ms ease, color 180ms ease, border-color 180ms ease, opacity 180ms ease; }
+.nx-press:hover { opacity: 0.92; }
+.nx-press:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) {
+  .nx-tick-on, .nx-rise, .nx-stamp, .nx-hand { animation: none !important; opacity: 1; }
+  .nx-rise, .nx-stamp { transform: none; }
+  .nx-chip, .nx-press { transition: none; }
+  .nx-chip:hover, .nx-press:active { transform: none; }
+}

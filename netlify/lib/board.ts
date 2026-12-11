@@ -1,5 +1,6 @@
 import { CHECK_SQL, describe, movesFor, normaliseRow, runCheck, WINDOW_END, WINDOW_START, type CheckResult } from "./check.js";
 import type { PoolLike, Queryable } from "./db.js";
+import { runPlainCheck, type PlainCheck } from "./plain.js";
 import { performSwap, type SwapOutcome } from "./swap.js";
 
 /** One query for the whole heatmap: every shift in the window with the rest before it. */
@@ -35,7 +36,12 @@ export const COUNTS_SQL = `SELECT
   (SELECT count(*) FROM swap_requests WHERE is_seeded) AS seeded_requests,
   (SELECT count(*) FROM swap_requests WHERE is_seeded AND status = 'refused') AS seeded_refused,
   (SELECT count(DISTINCT swap_request_id) FROM refusals WHERE source = 'live') AS live_refused,
-  (SELECT count(*) FROM workers WHERE is_seeded AND NOT is_simulation) AS seeded_people`;
+  (SELECT count(*) FROM workers WHERE is_seeded AND NOT is_simulation) AS seeded_people,
+  (SELECT count(*) FROM swap_requests WHERE NOT is_simulation AND status IN ('approved', 'refused')) AS swaps_checked,
+  (SELECT count(DISTINCT swap_request_id) FROM refusals WHERE source IN ('seed', 'live')) AS refusals_total,
+  (SELECT coalesce(sum(calls), 0) FROM ai_usage) AS ai_live_calls,
+  (SELECT coalesce(sum(hits), 0) FROM ai_cache) AS ai_cache_hits,
+  (SELECT count(*) FROM ai_cache) AS ai_cached_answers`;
 
 export const REFUSALS_SQL = `SELECT r.id, r.swap_request_id, r.worker_name, r.prev_shift_end, r.next_shift_start,
        r.rest_hours, r.rule_hours, r.sql_text, r.sql_params, r.source, r.created_at
@@ -50,6 +56,7 @@ export interface Hero {
   starts_at: string;
   ends_at: string;
   check: CheckResult;
+  plain: PlainCheck;
 }
 
 export async function findHero(db: Queryable, rule: number): Promise<Hero | null> {
@@ -63,7 +70,8 @@ export async function findHero(db: Queryable, rule: number): Promise<Hero | null
   );
   const h = rows[0];
   if (!h || h.giver_id === h.taker_id) return null;
-  const check = await runCheck(db, movesFor(h.id, h.giver_id, h.taker_id), rule);
+  const moves = movesFor(h.id, h.giver_id, h.taker_id);
+  const [check, plain] = await Promise.all([runCheck(db, moves, rule), runPlainCheck(db, moves)]);
   return {
     shift_id: h.id,
     giver: { id: h.giver_id, name: h.giver_name },
@@ -71,6 +79,7 @@ export async function findHero(db: Queryable, rule: number): Promise<Hero | null
     starts_at: new Date(h.starts_at).toISOString(),
     ends_at: new Date(h.ends_at).toISOString(),
     check,
+    plain,
   };
 }
 
@@ -117,8 +126,11 @@ export async function loadRefusals(db: Queryable, limit = 60) {
 }
 
 export async function loadCounts(db: Queryable) {
-  const { rows } = await db.query<any>(COUNTS_SQL);
-  const r = rows[0];
+  const r = await loadCountsRaw(db);
+  return countsFrom(r);
+}
+
+export function countsFrom(r: any) {
   return {
     seeded_requests: Number(r.seeded_requests),
     seeded_refused: Number(r.seeded_refused),
@@ -126,6 +138,22 @@ export async function loadCounts(db: Queryable) {
     seeded_people: Number(r.seeded_people),
     as_of: new Date().toISOString(),
   };
+}
+
+/** The "Netlify at work" strip: the same one counts query, no extra request. */
+export function primitiveStats(r: Awaited<ReturnType<typeof loadCountsRaw>>) {
+  return {
+    swaps_checked: Number(r.swaps_checked),
+    refusals_total: Number(r.refusals_total),
+    ai_live_calls: Number(r.ai_live_calls),
+    ai_cache_hits: Number(r.ai_cache_hits),
+    ai_cached_answers: Number(r.ai_cached_answers),
+  };
+}
+
+export async function loadCountsRaw(db: Queryable): Promise<any> {
+  const { rows } = await db.query<any>(COUNTS_SQL);
+  return rows[0];
 }
 
 export async function loadWorkers(db: Queryable) {

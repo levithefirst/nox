@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, postJson } from "../api";
 import { clock, day, dayKey, hours } from "../format";
-import type { CheckResult, DeployInfo, Shift, SqlShown, SwapOutcome, Worker } from "../types";
+import type { CheckResult, DeployInfo, PlainCheck, Shift, SqlShown, SwapOutcome, Worker } from "../types";
 import { Finder } from "./Finder";
 import type { Cell } from "./Heatmap";
 import { Button, NoticeLine, StatusPill, type Notice } from "./ui";
@@ -57,6 +57,7 @@ function ShiftCard(props: {
   const [takerId, setTakerId] = useState<number | "">("");
   const [tradeId, setTradeId] = useState<number | "">("");
   const [check, setCheck] = useState<CheckResult | null>(null);
+  const [plain, setPlain] = useState<PlainCheck | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [startT, setStartT] = useState(clock(s.starts_at));
@@ -65,6 +66,7 @@ function ShiftCard(props: {
 
   useEffect(() => {
     setCheck(null);
+    setPlain(null);
     setNotice(null);
     setStartT(clock(s.starts_at));
     setEndT(clock(s.ends_at));
@@ -103,8 +105,9 @@ function ShiftCard(props: {
 
   const doCheck = () =>
     run("check", async () => {
-      const res = await postJson<{ check: CheckResult }>("/api/check", { shiftId: s.id, takerId, shiftBId: tradeId || null, rule: props.rule });
+      const res = await postJson<{ check: CheckResult; plain: PlainCheck }>("/api/check", { shiftId: s.id, takerId, shiftBId: tradeId || null, rule: props.rule });
       setCheck(res.check);
+      setPlain(res.plain);
       props.onSql(sqlFor("what-if check (nothing written)", res.check));
     });
 
@@ -184,6 +187,7 @@ function ShiftCard(props: {
                   setTakerId(e.target.value ? Number(e.target.value) : "");
                   setTradeId("");
                   setCheck(null);
+    setPlain(null);
                 }}
                 className="h-11 rounded-lg border border-line-strong bg-surface px-2 text-ink"
               >
@@ -203,6 +207,7 @@ function ShiftCard(props: {
                 onChange={(e) => {
                   setTradeId(e.target.value ? Number(e.target.value) : "");
                   setCheck(null);
+    setPlain(null);
                 }}
                 className="h-11 rounded-lg border border-line-strong bg-surface px-2 text-ink disabled:opacity-60"
               >
@@ -216,10 +221,10 @@ function ShiftCard(props: {
             </label>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button onClick={doCheck} disabled={takerId === ""} busy={busy === "check"}>
+            <Button onClick={doCheck} disabled={takerId === ""} busy={busy === "check"} busyLabel="Checking rest...">
               Check at {props.rule} h
             </Button>
-            <Button variant="primary" onClick={doSwap} disabled={takerId === ""} busy={busy === "swap"}>
+            <Button variant="primary" onClick={doSwap} disabled={takerId === ""} busy={busy === "swap"} busyLabel="Checking rest...">
               Make this swap
             </Button>
           </div>
@@ -227,6 +232,11 @@ function ShiftCard(props: {
             <div className={`mt-3 rounded-lg border p-3 ${check.allowed ? "border-legal bg-legal-soft" : "border-refuse bg-refuse-soft"}`}>
               <StatusPill allowed={check.allowed} />
               <p className="mt-2 text-[15px] font-semibold">{check.message}</p>
+              {plain && (
+                <p className="mt-1 text-sm text-muted">
+                  A plain swap app (overlap check only, same database): {plain.allowed ? "it would approve this swap." : "it would refuse it too: two shifts at once."}
+                </p>
+              )}
             </div>
           )}
           <NoticeLine notice={notice} />

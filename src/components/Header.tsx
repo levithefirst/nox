@@ -4,10 +4,10 @@ import { NoxLogo } from "./NoxLogo";
 
 function contextLabel(d: DeployInfo | null): { text: string; detail: string | null } {
   if (!d) return { text: "Connecting", detail: null };
-  if (d.isProduction) return { text: "Live site", detail: null };
-  if (d.context === "deploy-preview") return { text: "Sandbox: deploy preview", detail: d.database };
-  if (d.context === "branch-deploy") return { text: "Sandbox: branch deploy", detail: d.branch ? `${d.branch} · ${d.database}` : d.database };
-  return { text: `Local: ${d.context}`, detail: d.database };
+  if (d.isProduction) return { text: "Live site", detail: "DB branch: production" };
+  if (d.context === "deploy-preview") return { text: "Sandbox: deploy preview", detail: `DB branch: ${d.branch ?? d.database}` };
+  if (d.context === "branch-deploy") return { text: "Sandbox: branch deploy", detail: `DB branch: ${d.branch ?? d.database}` };
+  return { text: `Local: ${d.context}`, detail: `DB: ${d.database}` };
 }
 
 export function Header({ deploy }: { deploy: DeployInfo | null }) {
@@ -21,30 +21,48 @@ export function Header({ deploy }: { deploy: DeployInfo | null }) {
   };
   const label = contextLabel(deploy);
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bg/95 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
-        <a href="#top" className="flex min-h-11 items-center gap-2 text-2xl font-extrabold tracking-tight text-accent" aria-label="Nox, back to top">
-          <NoxLogo className="h-7 w-7 shrink-0" />
+    <header className="sticky top-0 z-20 bg-bg px-3 pt-3 pb-1 sm:px-4">
+      <div className="mx-auto flex max-w-[1200px] items-center gap-3 rounded-2xl border border-line bg-surface py-1.5 pr-1.5 pl-3">
+        <a href="#top" className="font-display flex min-h-11 shrink-0 items-center gap-2 text-[26px] text-ink" aria-label="Nox, back to top">
+          <NoxLogo className="h-7 w-7 shrink-0 text-accent" />
           <span>Nox</span>
         </a>
         <span
-          className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-xs font-semibold ${
+          className={`inline-flex min-w-0 items-center gap-1.5 rounded-2xl border px-2.5 py-1 text-xs font-semibold sm:rounded-full ${
             deploy?.isProduction ? "border-line-strong text-ink" : "border-warn bg-warn-soft text-ink"
           }`}
-          title={label.detail ? `Database: ${label.detail}` : undefined}
+          title={deploy ? `Database endpoint: ${deploy.database}` : undefined}
         >
           <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${deploy?.isProduction ? "bg-legal" : "bg-warn"}`} />
-          <span className="truncate">
-            {label.text}
-            {label.detail && <span className="hidden font-normal text-muted sm:inline"> · db {label.detail}</span>}
+          <span className="flex min-w-0 flex-col leading-tight sm:flex-row sm:gap-1">
+            <span className="truncate">{label.text}</span>
+            {label.detail && (
+              <span className="truncate font-normal text-muted" data-testid="db-branch">
+                <span className="hidden sm:inline">· </span>
+                {label.detail}
+              </span>
+            )}
           </span>
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <nav aria-label="Sections" className="ml-auto hidden items-center gap-1 text-sm font-semibold text-muted lg:flex">
+          {[
+            ["#finder", "Legal swap"],
+            ["#heatmap", "Heatmap"],
+            ["#race", "Race"],
+            ["#import", "Photo import"],
+            ["#refusals", "Refusals"],
+          ].map(([href, text]) => (
+            <a key={href} href={href} className="rounded-lg px-3 py-2 hover:bg-surface-2 hover:text-ink">
+              {text}
+            </a>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-1 lg:ml-0">
           <button
             type="button"
             onClick={flip}
             aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-line-strong bg-surface text-ink hover:bg-surface-2"
+            className="nx-press inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line-strong bg-surface text-ink hover:bg-surface-2"
           >
             {theme === "dark" ? (
               <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
