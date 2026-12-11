@@ -70,6 +70,20 @@ export interface DeployInfo {
   database: string;
 }
 
+export interface PlainCheck {
+  allowed: boolean;
+  clashes: number;
+  sql: { text: string; params: unknown[] };
+}
+
+export interface PrimitiveStats {
+  swaps_checked: number;
+  refusals_total: number;
+  ai_live_calls: number;
+  ai_cache_hits: number;
+  ai_cached_answers: number;
+}
+
 export interface Hero {
   shift_id: number;
   giver: { id: number; name: string };
@@ -77,6 +91,7 @@ export interface Hero {
   starts_at: string;
   ends_at: string;
   check: CheckResult;
+  plain: PlainCheck;
 }
 
 export interface Board {
@@ -85,6 +100,7 @@ export interface Board {
   hero: Hero | null;
   heatmap: { shifts: Shift[]; sql: { text: string; params: unknown[] } };
   counts: { seeded_requests: number; seeded_refused: number; live_refused: number; seeded_people: number; as_of: string };
+  primitive: PrimitiveStats;
   refusals: Refusal[];
   workers: Worker[];
   function_source: string;
