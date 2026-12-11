@@ -11,7 +11,7 @@ export function NetlifyAtWork({ board }: { board: Board }) {
     { label: "Database branch", value: d.isProduction ? "production" : (d.branch ?? d.database), note: `endpoint ${d.database}` },
     { label: "Swaps checked in SQL", value: String(p.swaps_checked), note: "nox_check_swap, one transaction each" },
     { label: "Refusals stored", value: String(p.refusals_total), note: `${seeded} seeded, ${live} live` },
-    { label: "AI Gateway", value: `${p.ai_live_calls} live calls`, note: `${p.ai_cache_hits} cache hits, ${p.ai_cached_answers} cached answers` },
+    { label: "AI Gateway", value: `${p.ai_live_calls} live ${p.ai_live_calls === 1 ? "call" : "calls"}`, note: `${p.ai_cache_hits} cache hits, ${p.ai_cached_answers} cached answers` },
   ];
   return (
     <section aria-labelledby="netlify-at-work-title" className="rounded-2xl border border-line bg-surface p-4" data-testid="netlify-at-work">
