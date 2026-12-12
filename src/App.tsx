@@ -14,6 +14,7 @@ import { SqlPanel } from "./components/SqlPanel";
 import { NoxLogo } from "./components/NoxLogo";
 import { Button, NoticeLine, Section, type Notice } from "./components/ui";
 import { clock, day } from "./format";
+import { useSettle } from "./useSettle";
 import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome, TopLegal } from "./types";
 
 function sqlFromCheck(title: string, c: CheckResult): SqlShown {
@@ -33,6 +34,8 @@ export default function App() {
   const [heroPlain, setHeroPlain] = useState<PlainCheck | null>(null);
   const [topLegal, setTopLegal] = useState<TopLegal | null>(null);
   const [tryingTop, setTryingTop] = useState(false);
+  const [swappedTo, setSwappedTo] = useState<string | null>(null);
+  const [settling, settleBriefly] = useSettle(700);
   const [checking, setChecking] = useState(false);
   const [sql, setSql] = useState<SqlShown | null>(null);
   const [selected, setSelected] = useState<{ workerId: number; dayIso: string } | null>(null);
@@ -44,6 +47,9 @@ export default function App() {
   const [sandboxNotice, setSandboxNotice] = useState<Notice>(null);
   const checkSeq = useRef(0);
   const ruleRef = useRef(11);
+  // Synchronous guard shared by both swap buttons: state updates are async, a ref is not, so a fast
+  // double-click cannot slip a second request in before the first render disables the button.
+  const swapInFlight = useRef(false);
 
   const recheckHero = useCallback(async (b: Board, value: number) => {
     if (!b.hero) return;
@@ -104,6 +110,7 @@ export default function App() {
   }, [load]);
 
   const onRuleInput = (v: number) => {
+    setSwappedTo(null);
     setRule(v);
     ruleRef.current = v;
   };
@@ -112,7 +119,8 @@ export default function App() {
   };
 
   const trySwap = async () => {
-    if (!board?.hero) return;
+    if (swapInFlight.current || !board?.hero) return;
+    swapInFlight.current = true;
     setTrying(true);
     setHeroNotice(null);
     try {
@@ -129,6 +137,8 @@ export default function App() {
       setHeroNotice({ tone: "error", text: (e as ApiError).message });
     } finally {
       setTrying(false);
+      swapInFlight.current = false;
+      settleBriefly();
     }
   };
 
@@ -140,7 +150,8 @@ export default function App() {
 
   /** "No, but this one works". On the live site this is a read-only check; on a sandbox branch it is a real swap. */
   const tryTopLegal = async () => {
-    if (!board?.hero || !topLegal) return;
+    if (swapInFlight.current || !board?.hero || !topLegal) return;
+    swapInFlight.current = true;
     setTryingTop(true);
     setHeroNotice(null);
     try {
@@ -161,12 +172,15 @@ export default function App() {
             : { tone: "info", text: "Refused for real, in one transaction. " + (o.check?.message ?? "") },
         );
         setHighlight(topLegal.shiftId);
+        if (o.status === "approved") setSwappedTo(topLegal.workerName.split(" ")[0]);
         await load();
       }
     } catch (e) {
       setHeroNotice({ tone: "error", text: (e as ApiError).message });
     } finally {
       setTryingTop(false);
+      swapInFlight.current = false;
+      settleBriefly();
     }
   };
 
@@ -189,6 +203,7 @@ export default function App() {
       await postJson("/api/reset");
       setSelected(null);
       setHighlight(null);
+      setSwappedTo(null);
       setSandboxNotice({ tone: "success", text: "The seeded schedule, swaps and refusals are back, in this database branch only." });
       const b = await getJson<Board>("/api/board");
       setBoard(b);
@@ -276,6 +291,8 @@ export default function App() {
               topLegal={topLegal}
               onTryTopLegal={tryTopLegal}
               tryingTop={tryingTop}
+              swappedTo={swappedTo}
+              settling={settling}
               onPreset={onPreset}
             />
 
