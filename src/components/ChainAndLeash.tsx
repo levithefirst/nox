@@ -176,7 +176,7 @@ function LeashPanel(props: {
         </label>
         <textarea
           id="leash-prompt"
-          aria-label="Describe a schedule swap or coverage request"
+          aria-label="Describe the swap you need"
           className="mt-2 block min-h-20 w-full rounded-xl border border-line-strong bg-surface p-3 text-[15px] text-ink"
           maxLength={MAX_PROMPT}
           value={prompt}

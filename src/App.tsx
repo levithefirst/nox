@@ -243,6 +243,17 @@ export default function App() {
       </a>
       <Header deploy={deploy} />
       <main id="main" className="mx-auto grid max-w-[1200px] grid-cols-1 gap-6 px-4 pt-3 pb-10 sm:px-6 sm:gap-8 [&>*]:min-w-0">
+        {/* Phones have no header nav, so one thin line at the top reaches the two headline features in one tap. */}
+        <p className="text-sm text-muted lg:hidden" data-testid="quick-jump">
+          Jump to:{" "}
+          <a href="#leash" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">
+            The Leash
+          </a>
+          {" or "}
+          <a href="#chains" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">
+            Swap chains
+          </a>
+        </p>
         {loadError && !board && (
           <div role="alert" className="mt-6 rounded-[20px] border-2 border-refuse bg-refuse-soft p-4">
             <p className="font-bold">The schedule did not load.</p>
@@ -300,17 +311,6 @@ export default function App() {
             <NetlifyAtWork board={board} />
 
             <ProofLine counts={board.counts} />
-
-            <p className="-mt-2 text-sm text-muted sm:-mt-4" data-testid="quick-jump">
-              Jump to:{" "}
-              <a href="#leash" className="font-semibold text-ink underline underline-offset-4">
-                The Leash
-              </a>
-              {" or "}
-              <a href="#chains" className="font-semibold text-ink underline underline-offset-4">
-                Swap chains
-              </a>
-            </p>
 
             <ChainAndLeash
               scenarios={board.leash_scenarios ?? []}
