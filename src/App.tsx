@@ -301,6 +301,17 @@ export default function App() {
 
             <ProofLine counts={board.counts} />
 
+            <p className="-mt-2 text-sm text-muted sm:-mt-4" data-testid="quick-jump">
+              Jump to:{" "}
+              <a href="#leash" className="font-semibold text-ink underline underline-offset-4">
+                The Leash
+              </a>
+              {" or "}
+              <a href="#chains" className="font-semibold text-ink underline underline-offset-4">
+                Swap chains
+              </a>
+            </p>
+
             <ChainAndLeash
               scenarios={board.leash_scenarios ?? []}
               deploy={deploy}

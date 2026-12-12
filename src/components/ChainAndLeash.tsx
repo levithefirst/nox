@@ -1,19 +1,10 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiError, postJson } from "../api";
 import { clock, day } from "../format";
-import type { ApplyMove, ApplyOutcome, ChainResult, CheckResult, DeployInfo, LeashResult, LeashScenario, SqlShown, StepVerdict } from "../types";
+import type { ApplyMove, ApplyOutcome, ChainResult, DeployInfo, LeashResult, LeashScenario, SqlShown, StepVerdict } from "../types";
 import { Button, CheckIcon, CrossIcon, NoticeLine, type Notice } from "./ui";
 
 const MAX_PROMPT = 400;
-
-function sqlOf(title: string, c: CheckResult): SqlShown {
-  return {
-    title,
-    text: c.sql.text,
-    params: c.sql.params,
-    highlight: c.worst ? { times: [c.worst.prev_shift_end, c.worst.next_shift_start].map((t) => `${day(t)} ${clock(t)}`), rest: c.worst.rest_hours } : undefined,
-  };
-}
 
 function restLabel(h: number | null) {
   if (h === null) return "no shift within a day";
@@ -102,7 +93,10 @@ function LeashPanel(props: {
   const [notice, setNotice] = useState<Notice>(null);
   const [applying, setApplying] = useState(false);
   const [applied, setApplied] = useState<ApplyOutcome | null>(null);
+  const [openSql, setOpenSql] = useState<number[]>([]);
   const inFlight = useRef(false);
+
+  const toggleSql = (round: number) => setOpenSql((o) => (o.includes(round) ? o.filter((x) => x !== round) : [...o, round]));
 
   const run = async (key: string, body: Record<string, unknown>) => {
     if (inFlight.current) return;
@@ -110,6 +104,7 @@ function LeashPanel(props: {
     setRunning(key);
     setNotice(null);
     setApplied(null);
+    setOpenSql([]);
     try {
       const res = await postJson<{ leash: LeashResult; ai_live_calls: number }>("/api/leash", body);
       setResult(res.leash);
@@ -151,7 +146,7 @@ function LeashPanel(props: {
 
   const busy = running !== null || applying;
   return (
-    <div className="min-w-0 p-4 sm:p-6" data-testid="leash">
+    <div id="leash" className="min-w-0 scroll-mt-24 p-4 sm:p-6" data-testid="leash">
       <h3 className="font-display text-2xl">The Leash</h3>
       <p className="mt-1 text-[15px] text-muted">
         An AI agent proposes swaps. It cannot write a single row. Every step goes through the rest check in Postgres, a veto goes back to the agent with the exact times, and only a plan that
@@ -181,6 +176,7 @@ function LeashPanel(props: {
         </label>
         <textarea
           id="leash-prompt"
+          aria-label="Describe a schedule swap or coverage request"
           className="mt-2 block min-h-20 w-full rounded-xl border border-line-strong bg-surface p-3 text-[15px] text-ink"
           maxLength={MAX_PROMPT}
           value={prompt}
@@ -216,9 +212,29 @@ function LeashPanel(props: {
                 </ol>
                 {r.feedback && <p className="mt-2 text-xs text-muted">Sent back to the agent: the veto above, word for word.</p>}
                 {r.check && (
-                  <Button variant="quiet" className="mt-1 px-0" onClick={() => props.onSql(sqlOf(`leash round ${r.round}`, r.check!))}>
-                    Show the SQL for round {r.round}
-                  </Button>
+                  <>
+                    <Button
+                      variant="quiet"
+                      className="mt-1 px-0"
+                      onClick={() => toggleSql(r.round)}
+                      aria-expanded={openSql.includes(r.round)}
+                      aria-controls={"leash-sql-" + r.round}
+                    >
+                      {openSql.includes(r.round) ? "Hide" : "Show"} the SQL for round {r.round}
+                    </Button>
+                    {openSql.includes(r.round) && (
+                      <pre
+                        id={"leash-sql-" + r.round}
+                        className="mt-1 max-w-full overflow-x-auto rounded-xl bg-code-bg p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-code-ink"
+                        data-testid={"leash-sql-" + r.round}
+                      >
+                        {r.check.sql.text}
+                        {"\n\n-- parameters\n"}
+                        {JSON.stringify(r.check.sql.params)}
+                        {"\n\n-- " + result.ms + " ms for this whole run, every round included"}
+                      </pre>
+                    )}
+                  </>
                 )}
               </li>
             ))}
@@ -312,7 +328,7 @@ function ChainPanel(props: { deploy: DeployInfo | null; onSql: (s: SqlShown) => 
   const loop = chain?.found ? [...chain.steps.map((s) => s.from), chain.steps[0].from] : [];
   const restOf = (id: number) => chain?.workers.find((w) => w.id === id)?.shortest_rest_hours ?? null;
   return (
-    <div className="min-w-0 border-t border-line p-4 sm:p-6 lg:border-t-0 lg:border-l" data-testid="chains">
+    <div id="chains" className="min-w-0 scroll-mt-24 border-t border-line p-4 pb-28 sm:p-6 sm:pb-28 lg:border-t-0 lg:border-l" data-testid="chains">
       <h3 className="font-display text-2xl">Swap Chains</h3>
       <p className="mt-1 text-[15px] text-muted">
         Priya can't work her Monday close. Nobody can cover it outright, and no straight trade keeps everyone legal. One recursive query in Postgres walks every rotation of 3 or 4 people
@@ -351,7 +367,7 @@ function ChainPanel(props: { deploy: DeployInfo | null; onSql: (s: SqlShown) => 
             {chain.ms} ms in Postgres. {chain.direct_covers} direct {chain.direct_covers === 1 ? "cover" : "covers"}, {chain.sizes["2"] ?? 0} legal straight{" "}
             {(chain.sizes["2"] ?? 0) === 1 ? "trade" : "trades"}, {chain.sizes["3"] ?? 0} legal 3-way {(chain.sizes["3"] ?? 0) === 1 ? "rotation" : "rotations"}. Rule: {chain.rule} hours.
           </p>
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap">
             <Button onClick={() => props.onSql({ title: "swap chain finder (WITH RECURSIVE)", text: chain.sql.text, params: chain.sql.params })}>Show the SQL</Button>
             <Button variant="primary" onClick={apply} busy={applying} busyLabel="One transaction..." disabled={busy && !applying} data-testid="apply-chain">
               Apply chain atomically
@@ -359,7 +375,7 @@ function ChainPanel(props: { deploy: DeployInfo | null; onSql: (s: SqlShown) => 
           </div>
           <p className="mt-1 text-xs text-muted">
             {sandbox
-              ? "BEGIN, a lock on all three workers lowest id first, re-read FOR UPDATE, re-check everyone, three UPDATEs, COMMIT. Or ROLLBACK if anyone breaks the rule."
+              ? `BEGIN, a lock on all ${chain.moves.length} workers lowest id first, re-read FOR UPDATE, re-check everyone, ${chain.moves.length} UPDATEs, COMMIT. Or ROLLBACK if anyone breaks the rule.`
               : "On the live site this runs the whole transaction, locks and checks included, then rolls it back on purpose."}
           </p>
         </div>

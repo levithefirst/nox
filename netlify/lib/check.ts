@@ -95,6 +95,14 @@ export function ruleText(rule: number): string {
   return Number.isInteger(rule) ? String(rule) : String(rule);
 }
 
+const weekdayFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, weekday: "short" });
+const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE });
+
+/** "Fri 23:00": the short weekday plus the clock time, in the schedule's time zone. */
+export function clockWithDay(iso: string): string {
+  return `${weekdayFmt.format(new Date(iso))} ${clock(iso)}`;
+}
+
 /** "No. Ana would close at 23:00 and open at 07:00: 8 hours' rest, rule is 11." */
 export function describe(allowed: boolean, row: GapRow | null, rule: number): string {
   if (!row) {
@@ -111,7 +119,17 @@ export function describe(allowed: boolean, row: GapRow | null, rule: number): st
     return `No. ${row.worker_name} would be on two shifts at once: one runs to ${a}, the next starts at ${b}, ${hoursText(h).replace("'", "")} of overlap.`;
   }
   const head = allowed ? "Allowed." : "No.";
-  return `${head} ${row.worker_name} would ${finish} at ${a} and ${start} at ${b}: ${hoursText(row.rest_hours)} rest, rule is ${ruleText(rule)}.`;
+  const who = row.worker_name;
+  // Back to back: say so plainly instead of "finish at 15:00 and start at 15:00".
+  if (Math.abs(row.rest_hours) < 0.005) {
+    return `${head} ${who} would ${finish} at ${clockWithDay(row.prev_shift_end)} and start again right away (${hoursText(0)} rest, rule is ${ruleText(rule)}).`;
+  }
+  // Same clock time on different days (23:00 to 23:00 is 24 hours), or a gap of a day or more: show both weekdays.
+  const sameClock = a === b && dayKeyFmt.format(new Date(row.prev_shift_end)) !== dayKeyFmt.format(new Date(row.next_shift_start));
+  if (sameClock || row.rest_hours >= 24) {
+    return `${head} ${who} would ${finish} at ${clockWithDay(row.prev_shift_end)} and ${start} at ${clockWithDay(row.next_shift_start)}: ${hoursText(row.rest_hours)} rest, rule is ${ruleText(rule)}.`;
+  }
+  return `${head} ${who} would ${finish} at ${a} and ${start} at ${b}: ${hoursText(row.rest_hours)} rest, rule is ${ruleText(rule)}.`;
 }
 
 export async function savedRule(db: Queryable): Promise<{ hours: number; source_label: string; source_url: string }> {

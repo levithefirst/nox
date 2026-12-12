@@ -80,7 +80,7 @@ describe("stored scenarios: 0 AI credits, every check live", () => {
     expect(l.rounds[0].allowed).toBe(false);
     // Ana opens on Friday until 15:00, so the close starts with no rest at all, and it ends 8 hours before her Saturday open.
     expect(l.rounds[0].steps[0].vetoes).toEqual([
-      "No. Ana would finish at 15:00 and start at 15:00: 0 hours' rest, rule is 11.",
+      "No. Ana would finish at Fri 15:00 and start again right away (0 hours' rest, rule is 11).",
       "No. Ana would close at 23:00 and open at 07:00: 8 hours' rest, rule is 11.",
     ]);
     expect(l.rounds[0].steps[0].worst.rest_hours).toBe(0);
@@ -183,7 +183,7 @@ describe("live mode: AI Gateway proposes, Postgres vetoes, the agent retries", (
     // round 2 was sent the Postgres veto, word for word
     const feedback = sent[1].messages.at(-1);
     expect(feedback.role).toBe("user");
-    expect(feedback.content).toContain("Step 1 vetoed by Postgres: No. Ana would finish at 15:00 and start at 15:00: 0 hours' rest, rule is 11.");
+    expect(feedback.content).toContain("Step 1 vetoed by Postgres: No. Ana would finish at Fri 15:00 and start again right away (0 hours' rest, rule is 11).");
     expect(feedback.content).toContain("Step 1 vetoed by Postgres: No. Ana would close at 23:00 and open at 07:00: 8 hours' rest, rule is 11.");
     expect(sent[1].messages.some((m: any) => m.role === "assistant")).toBe(true);
     expect(sent[0].messages[0].content).toContain(`${close} | Ben | Close | Fri 18 Dec 15:00-23:00`);
