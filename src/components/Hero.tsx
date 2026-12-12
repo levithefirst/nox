@@ -387,8 +387,9 @@ export function Hero(props: {
 /** 11h / 10h / 8h on the dial. A what-if: it re-runs the read-only check, it never saves the rule. */
 function RulePresets({ value, checking, onPick }: { value: number; checking: boolean; onPick: (v: number) => void }) {
   return (
-    <div className="flex flex-col items-center gap-1.5">
-      <div role="group" aria-label="Rest rule presets" className="inline-flex rounded-xl border border-line-strong bg-surface p-1" data-testid="rule-presets">
+    // Left aligned on a phone: the fixed Netlify badge sits bottom right and must not cover 10h or 8h while scrolling.
+    <div className="flex flex-col items-start gap-1.5 -ml-2 self-start sm:ml-0 sm:items-center sm:self-center">
+      <div role="group" aria-label="Rest rule presets" className="inline-flex rounded-xl border border-line-strong bg-surface p-0.5 sm:p-1" data-testid="rule-presets">
         {RULE_PRESETS.map((v) => {
           const on = value === v;
           return (
@@ -398,14 +399,14 @@ function RulePresets({ value, checking, onPick }: { value: number; checking: boo
               aria-pressed={on}
               aria-label={v + "h minimum rest"}
               onClick={() => onPick(v)}
-              className={"nx-press min-h-11 min-w-14 rounded-lg px-3 font-mono text-sm font-semibold " + (on ? "bg-ink text-bg" : "text-ink hover:bg-surface-2")}
+              className={"nx-press min-h-11 min-w-11 rounded-lg px-2 font-mono text-sm font-semibold sm:min-w-14 sm:px-3 " + (on ? "bg-ink text-bg" : "text-ink hover:bg-surface-2")}
             >
               {v}h
             </button>
           );
         })}
       </div>
-      <p className="text-center text-xs text-muted">{checking ? "Re-running the SQL check..." : "Rule presets: 11h UK and EU, 10h, 8h"}</p>
+      <p className="text-left text-xs text-muted sm:text-center">{checking ? "Re-running the SQL check..." : "Rule presets: 11h UK and EU, 10h, 8h"}</p>
     </div>
   );
 }
