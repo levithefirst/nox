@@ -143,6 +143,10 @@ export function Hero(props: {
   topLegal: TopLegal | null;
   onTryTopLegal: () => void;
   tryingTop: boolean;
+  /** First name of the coworker the top-legal swap was just made with (sandbox), kept so the button slot stays put. */
+  swappedTo: string | null;
+  /** True for a short moment after a swap while the board refreshes. */
+  settling: boolean;
   onPreset: (v: number) => void;
 }) {
   const { hero, check, deploy, plain, topLegal } = props;
@@ -322,12 +326,23 @@ export function Hero(props: {
                       "Copy refusal"
                     )}
                   </Button>
-                  {suggest && (
-                    <Button variant="secondary" onClick={props.onTryTopLegal} busy={props.tryingTop} busyLabel="Checking rest..." data-testid="try-top-legal">
+                  {suggest ? (
+                    <Button
+                      variant="secondary"
+                      onClick={props.onTryTopLegal}
+                      busy={props.tryingTop}
+                      disabled={props.settling || props.trying}
+                      busyLabel="Checking rest..."
+                      data-testid="try-top-legal"
+                    >
                       <CheckIcon /> {deploy?.isProduction ? "Try " + firstName + "'s swap" : "Swap with " + firstName + " instead"}
                     </Button>
-                  )}
-                  <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying} busyLabel="Checking rest...">
+                  ) : props.swappedTo ? (
+                    <Button variant="secondary" disabled data-testid="swapped-to">
+                      <CheckIcon /> Swapped to {props.swappedTo}
+                    </Button>
+                  ) : null}
+                  <Button variant="secondary" onClick={props.onTrySwap} busy={props.trying} disabled={props.tryingTop || props.settling} busyLabel="Checking rest...">
                     Try this swap for real
                   </Button>
                   <Button variant="secondary" onClick={props.onShowSql}>
@@ -381,7 +396,7 @@ function RulePresets({ value, checking, onPick }: { value: number; checking: boo
               key={v}
               type="button"
               aria-pressed={on}
-              aria-label={"Check at " + v + " hours' rest"}
+              aria-label={v + "h minimum rest"}
               onClick={() => onPick(v)}
               className={"nx-press min-h-11 min-w-14 rounded-lg px-3 font-mono text-sm font-semibold " + (on ? "bg-ink text-bg" : "text-ink hover:bg-surface-2")}
             >
