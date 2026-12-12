@@ -59,6 +59,8 @@ export function Header({ deploy }: { deploy: DeployInfo | null }) {
         <nav aria-label="Sections" className="ml-auto hidden items-center gap-1 text-sm font-semibold text-muted lg:flex">
           {[
             ["#finder", "Legal swap"],
+            ["#leash", "The Leash"],
+            ["#chains", "Swap chains"],
             ["#heatmap", "Heatmap"],
             ["#race", "Race"],
             ["#import", "Photo import"],
