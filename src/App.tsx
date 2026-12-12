@@ -13,6 +13,7 @@ import { ShiftPanel } from "./components/ShiftPanel";
 import { SqlPanel } from "./components/SqlPanel";
 import { NoxLogo } from "./components/NoxLogo";
 import { Button, NoticeLine, Section, type Notice } from "./components/ui";
+import { ChainAndLeash } from "./components/ChainAndLeash";
 import { clock, day } from "./format";
 import { useSettle } from "./useSettle";
 import type { Board, CheckResult, PlainCheck, SqlShown, SwapOutcome, TopLegal } from "./types";
@@ -299,6 +300,17 @@ export default function App() {
             <NetlifyAtWork board={board} />
 
             <ProofLine counts={board.counts} />
+
+            <ChainAndLeash
+              scenarios={board.leash_scenarios ?? []}
+              deploy={deploy}
+              onSql={(s) => {
+                setSql(s);
+                document.getElementById("sql")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              onChanged={() => load()}
+              onAiCalls={(n) => setBoard((b) => (b ? { ...b, primitive: { ...b.primitive, ai_live_calls: n } } : b))}
+            />
 
             {hero && (
               <Section

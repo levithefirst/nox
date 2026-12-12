@@ -114,6 +114,7 @@ export interface Board {
   refusals: Refusal[];
   workers: Worker[];
   function_source: string;
+  leash_scenarios?: LeashScenario[];
 }
 
 export interface FinderOption {
@@ -150,4 +151,96 @@ export interface ProposedRow {
   start: string;
   end: string;
   problem?: string;
+}
+
+/* ---------------- Swap chains ---------------- */
+
+export interface ChainShift {
+  id: number;
+  label: string;
+  starts_at: string;
+  ends_at: string;
+}
+
+export interface WorkerRest {
+  id: number;
+  name: string;
+  shortest_rest_hours: number | null;
+  ok: boolean;
+}
+
+export interface ApplyMove {
+  shift_id: number;
+  to_worker: number;
+  from_worker?: number;
+}
+
+export interface ChainResult {
+  found: boolean;
+  target: { shift: ChainShift; owner: { id: number; name: string } } | null;
+  people: number;
+  steps: Array<{ shift: ChainShift; from: { id: number; name: string }; to: { id: number; name: string } }>;
+  workers: WorkerRest[];
+  moves: ApplyMove[];
+  sizes: Record<string, number>;
+  direct_covers: number;
+  rule: number;
+  ms: number;
+  message: string;
+  sql: { text: string; params: unknown[] };
+  check: CheckResult | null;
+}
+
+export interface ApplyOutcome {
+  status: "committed" | "verified" | "refused";
+  dry_run: boolean;
+  check: CheckResult | null;
+  workers: WorkerRest[];
+  lock_ids: number[];
+  lock_wait_ms: number;
+  steps: SwapStep[];
+  message: string;
+}
+
+/* ---------------- The Leash ---------------- */
+
+export interface LeashScenario {
+  id: string;
+  title: string;
+  prompt: string;
+}
+
+export interface StepVerdict {
+  index: number;
+  shift: ChainShift | null;
+  giver: { id: number; name: string } | null;
+  taker: { id: number; name: string } | null;
+  reason: string;
+  allowed: boolean;
+  message: string;
+  vetoes: string[];
+  worst: GapRow | null;
+}
+
+export interface LeashRound {
+  round: number;
+  source: "stored" | "live";
+  note: string;
+  steps: StepVerdict[];
+  allowed: boolean;
+  feedback: string | null;
+  check: CheckResult | null;
+}
+
+export interface LeashResult {
+  mode: "stored" | "live";
+  scenario: LeashScenario | null;
+  prompt: string;
+  rule: number;
+  rounds: LeashRound[];
+  verified: boolean;
+  moves: ApplyMove[] | null;
+  ai_calls: number;
+  ms: number;
+  message: string;
 }
