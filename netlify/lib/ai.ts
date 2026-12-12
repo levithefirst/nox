@@ -108,12 +108,37 @@ Rules:
 - If the photo is not a work schedule, use kind "not_schedule" and no rows.
 - Never invent names or shifts you cannot see.`;
 
-export async function callGateway(bytes: Uint8Array, mime: ImageKind, model: string): Promise<string> {
+/** Netlify AI Gateway injects OPENAI_API_KEY and OPENAI_BASE_URL into functions. Nothing else is needed. */
+export function gatewayAvailable(): boolean {
+  return Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_BASE_URL);
+}
+
+function gatewayEndpoint(): { url: string; key: string } {
   const key = process.env.OPENAI_API_KEY;
   const base = process.env.OPENAI_BASE_URL;
   if (!key || !base) throw new GatewayUnavailable();
+  const trimmed = base.replace(/\/$/, "");
+  return { url: `${trimmed}${/\/v1$/.test(trimmed) ? "" : "/v1"}/chat/completions`, key };
+}
+
+export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
+
+/** A text-only JSON chat call through the AI Gateway. Used by The Leash. */
+export async function gatewayChat(messages: ChatMessage[], model: string): Promise<string> {
+  const { url, key } = gatewayEndpoint();
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model, temperature: 0, max_tokens: 800, response_format: { type: "json_object" }, messages }),
+  });
+  if (!res.ok) throw new Error(`gateway status ${res.status}`);
+  const body: any = await res.json();
+  return String(body?.choices?.[0]?.message?.content ?? "");
+}
+
+export async function callGateway(bytes: Uint8Array, mime: ImageKind, model: string): Promise<string> {
+  const { url, key } = gatewayEndpoint();
   const dataUrl = `data:${mime};base64,${Buffer.from(bytes).toString("base64")}`;
-  const url = `${base.replace(/\/$/, "")}${/\/v1$/.test(base.replace(/\/$/, "")) ? "" : "/v1"}/chat/completions`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
