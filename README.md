@@ -1,13 +1,13 @@
 # Nox: swap a shift from your phone, and it says no if either of you would get under 11 hours' rest  
-Close at 23:00, open at 07:00: 8 hours' rest. Nox refuses that swap, shows both shift times, and finds you a legal swap tonight.  
-**Try it in 90 seconds (no login):** 0 to 20s: read the refusal on the first screen. 20 to 45s: compare it with the plain swap app that approves the same swap, then tap 8h on the rest dial (11h, 10h, 8h presets) and watch the headline, the dial and the verdict flip together. 45 to 70s: tap "Find me a legal swap tonight". 70 to 90s: open "Try to break it", break the schedule, and press Reset.  
+Close at 23:00, open at 07:00: 8 hours' rest. Nox refuses that swap, shows both shift times, and finds you a legal swap tonight. When nobody can cover a shift directly, it finds a 3-way rotation instead. And with **The Leash**, an AI agent can propose a whole swap plan, but Postgres checks every step and vetoes anything that breaks the rest rule before a person can apply it.  
+**Try it in 90 seconds (no login):** 0 to 20s: read the refusal on the first screen. 20 to 45s: compare it with the plain swap app that approves the same swap, then tap 8h on the rest dial (11h, 10h, 8h presets) and watch the headline, the dial and the verdict flip together. 45 to 70s: tap "Find me a legal swap tonight". 70 to 90s: open "Try to break it", break the schedule, and press Reset. Then jump to **The Leash** and run the stored "3-way crunch" scenario, and to **Swap chains** to see the 3-way rotation found in recursive SQL.  
 **Proof Line:** Seeded demo data: a 30-day schedule, 12 people, 40 swap requests, 14 refused for breaking the 11-hour rest rule, each showing both shift times so you can re-check it by subtracting. Live refusals from real visits are counted separately on the site. Measured: 14 of 40 seeded swaps refused as of Dec 11, 2026 (re-run it with `npm run proof-line`, output in [docs/proof-line.md](docs/proof-line.md)).  
-**Why Netlify?** Every swap is checked and written in one Netlify Database transaction, and "Try to break it" is a deploy preview with its own Netlify Database branch, so judges can break the data while the real site stays safe. Netlify AI Gateway reads a photo of a paper schedule, and you confirm the rows before anything is saved.  
+**Why Netlify?** Every swap is checked and written in one Netlify Database transaction, and "Try to break it" is a deploy preview with its own Netlify Database branch, so judges can break the data while the real site stays safe. Netlify AI Gateway reads a photo of a paper schedule, and you confirm the rows before anything is saved. The Leash uses the same gateway for its live prompts, and every plan it proposes is checked in Netlify Database before anything can be applied.  
 **What we do not claim:** Nox is not legal advice, and 11 hours is not the rule everywhere, so the rule is editable and shows its source. The demo schedule and its refusals are seeded. The photo import only proposes rows.  
-Try it: [nox-guard.netlify.app](https://nox-guard.netlify.app) · Break it safely: [deploy-preview-1--nox-guard.netlify.app](https://deploy-preview-1--nox-guard.netlify.app) · 60-second demo: Demo video (recording before Dec 15) · Code: [github.com/levithefirst/nox](https://github.com/levithefirst/nox) (private until launch)  
-Built by levithefirst for Netlify Unwrapped, Week 2 (Work tools). Judges: Matt Biilmann and Wade Wegner.  
+Try it: [nox-guard.netlify.app](https://nox-guard.netlify.app) · Break it safely: [deploy-preview-1--nox-guard.netlify.app](https://deploy-preview-1--nox-guard.netlify.app) · Demo video: [youtu.be/XSygSwvLTc4](https://youtu.be/XSygSwvLTc4) · Code: [github.com/levithefirst/nox](https://github.com/levithefirst/nox)  
+Built by levithefirst for Netlify Unwrapped, Week 2, Track 2: Work tools. Judges: Matt Biilmann and Wade Wegner.  
 The first screen makes no AI call, so it loads fast and costs almost nothing in credits.  
-Core primitive: Netlify Database (rest check, transactions, preview branches). Second primitive: Netlify AI Gateway (cached photo import).
+Core primitive: Netlify Database (rest check, transactions, preview branches). Second primitive: Netlify AI Gateway (cached photo import and The Leash's live prompts).
 
 | Desktop (1440 px) | Phone (390 px) |
 |---|---|
@@ -85,6 +85,32 @@ How the code knows where it is: every function reads Netlify's deploy context (`
 
 The button's link comes from the build-time variable `NOX_BREAK_URL` (set in Netlify to https://deploy-preview-1--nox-guard.netlify.app). Without it, the button falls back to that same URL, so it works in local dev too. On the sandbox itself the card says you are already in it.
 
+## The Leash and Swap Chains: "AI is for the words. Postgres is for the truth."
+
+Both live in one section of the page, with jump links "The Leash" and "Swap chains" in the header. Code: [`netlify/functions/leash.ts`](netlify/functions/leash.ts), [`netlify/lib/leash.ts`](netlify/lib/leash.ts), [`netlify/functions/chain.ts`](netlify/functions/chain.ts), [`netlify/lib/chain.ts`](netlify/lib/chain.ts), and the migration [`20261212100000_chain_and_leash`](netlify/database/migrations/20261212100000_chain_and_leash/migration.sql).
+
+### The Leash
+
+An AI agent proposes swap plans, and Postgres decides. The agent only ever returns JSON, and nothing it says is written anywhere.
+
+1. **Ask.** Pick one of three stored scenarios, or describe the swap you need in your own words (8 to 400 characters), for example "Kofi can't do his Monday close. Who can cover it?".
+2. **Propose.** A stored scenario replays a saved plan with 0 AI credits. Your own words go to a model through Netlify AI Gateway, which proposes a plan of up to 6 steps.
+3. **Check.** Every step goes through the same `nox_check_swap` rest check, live, in one check over all the moves at once, so two moves that are fine alone but clash together are caught. A step that names a shift or coworker that does not exist counts as a veto too.
+4. **Veto and retry.** If any step breaks the rule, the exact veto, with the times and rest hours, goes back to the agent, which proposes a corrected plan. This runs for up to 3 rounds.
+5. **Apply, by a person.** Only a plan that passes every check is offered, and a person presses the button to apply it. The Leash itself never writes to the schedule.
+
+On the live site, the stored "3-way crunch" scenario shows this: round 1 proposes Priya to Quinn, and Postgres vetoes it because Quinn would close at 23:00 and open at 07:00, 8 hours' rest. Round 2 tries a straight trade, and Postgres vetoes it because Priya would finish at 15:00 and start at 23:00, 8 hours' rest. Round 3 proposes the rotation Priya to Quinn to Remy to Priya, every step passes, and a person can apply it.
+
+Live prompts are limited to 5 per person per hour, and every round counts as one AI Gateway call against the site's daily cap. If the gateway is not available, the page says so and the stored scenarios still work, with every rest check still live.
+
+### Swap Chains
+
+When nobody can cover a shift outright and no straight trade is legal, a rotation often is: Priya's close goes to Quinn, Quinn's open goes to Remy, and Remy's open goes to Priya. One `WITH RECURSIVE` query in Postgres walks those rotations. Every hop is checked with `nox_check_swap`, so a path only grows while its newest worker stays legal, and the loop closes only if the first person stays legal too. It looks for rotations of 3 or 4 people and prefers the shortest one with the most rest. The search only reads.
+
+On the demo team, the first click finds "3-way rotation found: Priya to Quinn to Remy to Priya. Everyone keeps 11 hours' rest or more." with 0 direct covers.
+
+Applying a chain, or a verified Leash plan, runs the whole plan in one transaction: `BEGIN`, advisory locks on every worker involved (lowest id first, the same locks a single swap takes), re-read every shift `FOR UPDATE`, one rest check over every move, update every shift, read the rows back and re-check, then `COMMIT`. If any one worker would break the rule, the whole plan rolls back. On the live site the transaction runs in full, locks and checks included, and then rolls back on purpose, so the demo schedule stays as it is; the sandbox commits it, and Reset sandbox puts it back.
+
 ## Photo import, with a confirm step and guardrails
 
 `POST /api/import-photo` sends a photo of a paper schedule to a small vision model through Netlify AI Gateway. No API keys: the gateway sets `OPENAI_API_KEY` and `OPENAI_BASE_URL` for the function. The model is `NOX_AI_MODEL` (default `gpt-4o-mini`).
@@ -128,12 +154,12 @@ To rehearse production behaviour locally, set `NOX_CONTEXT_OVERRIDE=production` 
 
 ```sh
 createdb nox_test   # a local Postgres 16 or newer
-npm test            # vitest, 31 tests against a fresh database per test
+npm test            # vitest, 71 tests against a fresh database per test
 npm run lint        # copy lint, no-polling lint, pinned dependencies, WCAG contrast of the theme tokens
 npm run proof-line  # re-measure the Proof Line from an empty database
 ```
 
-The tests apply every migration to an empty database, exactly as a deploy does, then cover: the hero refusal and its exact wording, the rule flipping it at 8 hours, rest across midnight, a night shift that crosses midnight, exactly 11.0 hours allowed, 10.5 refused, overlapping shifts, trades that break the rule for either worker, a legal swap bumping `version`, two concurrent swaps where exactly one commits and the other is refused after waiting for the lock, no deadlock when two swaps lock the same workers in opposite directions, the race leaving production rows unchanged, every photo guardrail (clean, blurry and non-schedule samples from cache, oversized, wrong type, empty, 5 an hour, daily cap), the confirm step saving in a preview and rolling back on production, and Reset refusing on production.
+The tests apply every migration to an empty database, exactly as a deploy does, then cover: the hero refusal and its exact wording, the rule flipping it at 8 hours, rest across midnight, a night shift that crosses midnight, exactly 11.0 hours allowed, 10.5 refused, overlapping shifts, trades that break the rule for either worker, a legal swap bumping `version`, two concurrent swaps where exactly one commits and the other is refused after waiting for the lock, no deadlock when two swaps lock the same workers in opposite directions, the race leaving production rows unchanged, every photo guardrail (clean, blurry and non-schedule samples from cache, oversized, wrong type, empty, 5 an hour, daily cap), the confirm step saving in a preview and rolling back on production, and Reset refusing on production. Later rounds added tests for Swap Chains (the recursive query, the 3-way and 4-person rotations, all-or-nothing applies and racing applies) and for The Leash (vetoes fed back to the agent, the 3-round limit, made-up ids turned into vetoes, live checks that follow the rule, and the rate limit and daily cap).
 
 ## Credit safety
 
@@ -151,7 +177,6 @@ The 40 seeded swap requests go through `nox_check_swap` in order inside `nox_res
 - Rest-rule presets with their sources for more countries (the dial already has 11h, 10h and 8h).
 - A shareable offer link that opens on a pre-checked swap for one coworker.
 - A rest report download for a manager to audit the whole schedule.
-- A 60-second demo video, recorded on the live site before Dec 15.
 
 ## What we do not claim
 
